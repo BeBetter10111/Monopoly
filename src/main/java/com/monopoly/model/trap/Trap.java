@@ -29,6 +29,12 @@ public abstract class Trap {
     public abstract TrapType getType();
 
 
+    /** Some traps only make sense in certain situations; when this returns false the trap stays and waits. */
+    public boolean canTrigger(Player victim) {
+        return true;
+    }
+
+
     public Player getOwner() {
         return owner;
     }

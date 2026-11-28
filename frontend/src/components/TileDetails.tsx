@@ -114,7 +114,9 @@ export default function TileDetails({ tile, game, me, canManage, busy, act, onCl
           <>
             <dt>Trap</dt>
             <dd>
-              {TRAP_INFO[tile.trap.type]?.label} trap by {trapOwner?.name ?? '?'}
+              {me && tile.trap.ownerId === me.id
+                ? `Your ${TRAP_INFO[tile.trap.type]?.label} trap`
+                : `Hidden trap by ${trapOwner?.name ?? '?'} - careful!`}
             </dd>
           </>
         )}

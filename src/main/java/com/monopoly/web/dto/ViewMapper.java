@@ -64,8 +64,17 @@ public final class ViewMapper {
         List<GameView.TileView> tiles = ctx.getBoard().getTiles().stream().map(t -> toView(t, ctx)).toList();
 
         PendingDecision pd = game.getPendingDecision();
-        GameView.PendingView pending = pd == null ? null : new GameView.PendingView(pd.type().name(), pd.playerId(),
-                pd.tileIndex(), pd.price(), pd.message(), pd.card() == null ? null : pd.card().getEffect().name());
+        GameView.PendingView pending = null;
+        if (pd != null) {
+            List<String> targetIds = List.of();
+            if (pd.card() != null) {
+                Player chooser = ctx.findPlayer(pd.playerId()).orElse(null);
+                targetIds = chooser == null ? List.of()
+                        : pd.card().validTargets(chooser, ctx).stream().map(Player::getId).toList();
+            }
+            pending = new GameView.PendingView(pd.type().name(), pd.playerId(), pd.tileIndex(), pd.price(), pd.message(),
+                    pd.card() == null ? null : pd.card().getEffect().name(), targetIds);
+        }
 
         List<GameView.EventView> log = room.getLog().getRecentEvents().stream()
                 .map(e -> new GameView.EventView(e.seq(), e.type().name(), e.playerId(), e.message()))

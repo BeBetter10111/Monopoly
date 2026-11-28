@@ -30,6 +30,14 @@ public class SwapTrap extends Trap {
     }
 
 
+    /** Swapping with an owner who sits in jail (or is out of the game) would break the jail rules. */
+    @Override
+    public boolean canTrigger(Player victim) {
+        Player owner = getOwner();
+        return owner != null && !owner.isBankrupt() && !owner.isInJail() && !victim.isInJail();
+    }
+
+
     @Override
     public String getDescription() {
         return "Swap trap";

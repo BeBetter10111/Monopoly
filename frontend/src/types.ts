@@ -104,6 +104,8 @@ export interface PendingView {
   price: number;
   message: string;
   cardEffect: 'SEND_TO_JAIL' | 'MOVE' | 'FREEZE' | 'DOWNGRADE_HOUSE' | 'SWAP' | null;
+  /** players this card may be used on (TARGET_PLAYER only) */
+  targetIds: string[];
 }
 
 export interface EventView {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Board from './Board';
 import TurnControls from './TurnControls';
 import PlayerList from './PlayerList';
@@ -8,6 +8,9 @@ import GameOver from './GameOver';
 import TradeBanner from './TradeBanner';
 import TradeDialog from './TradeDialog';
 import ChatPanel from './ChatPanel';
+import MyStatus from './MyStatus';
+import EventNotices from './EventNotices';
+import RulesDialog from './RulesDialog';
 import { api, ApiError } from '../api';
 import type { Session } from '../session';
 import type { ActionRequest, GameView, RoomView } from '../types';
@@ -38,6 +41,9 @@ export default function GameScreen({ room, game, session, onUpdate }: Props) {
   const [toast, setToast] = useState<string | null>(null);
   const [showGameOver, setShowGameOver] = useState(true);
   const [tradeOpen, setTradeOpen] = useState(false);
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const mobileControlsRef = useRef<HTMLDivElement>(null);
+  const [controlsVisible, setControlsVisible] = useState(true);
 
   const me = game.players.find((p) => p.id === session?.playerId) ?? null;
   const myTurn = me !== null && me.id === game.currentPlayerId;
@@ -48,6 +54,15 @@ export default function GameScreen({ room, game, session, onUpdate }: Props) {
       game.phase === 'POST_ROLL' ||
       (game.phase === 'AWAITING_DECISION' && game.pending?.type === 'BUY'));
   const canTrade = canManage && !game.trade && game.players.some((p) => p.id !== me?.id && !p.bankrupt);
+
+  // On phones the controls sit below the board: offer a shortcut when it is your turn and they are off-screen.
+  useEffect(() => {
+    const el = mobileControlsRef.current;
+    if (!el || wide) return;
+    const observer = new IntersectionObserver(([entry]) => setControlsVisible(entry.isIntersecting), { threshold: 0.2 });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [wide]);
 
   useEffect(() => {
     if (!toast) return;
@@ -89,13 +104,18 @@ export default function GameScreen({ room, game, session, onUpdate }: Props) {
         <Board game={game} selectedTile={selectedTile} pickMode={airplanePick} onTileClick={onTileClick}>
           {wide ? controls : <span className="pixel-title board-logo">MONOPOLY</span>}
         </Board>
-        {!wide && <div className="panel mobile-controls">{controls}</div>}
+        {!wide && (
+          <div className="panel mobile-controls" ref={mobileControlsRef}>
+            {controls}
+          </div>
+        )}
       </div>
 
       <aside className="sidebar">
         {!me && <p className="panel spectator">You are watching this game.</p>}
         {me?.bankrupt && game.phase !== 'GAME_OVER' && <p className="panel spectator">You are out of the game - watching.</p>}
         <TradeBanner game={game} me={me} busy={busy} act={act} />
+        {me && !me.bankrupt && <MyStatus game={game} me={me} />}
         {tile && (
           <TileDetails
             tile={tile}
@@ -110,6 +130,9 @@ export default function GameScreen({ room, game, session, onUpdate }: Props) {
         <PlayerList game={game} myId={me?.id ?? null} />
         <ChatPanel room={room} session={session} onUpdate={onUpdate} />
         <LogPanel game={game} />
+        <button className="btn btn-sm rules-btn" type="button" onClick={() => setRulesOpen(true)}>
+          How to play
+        </button>
         {me && !me.bankrupt && game.phase !== 'GAME_OVER' && (
           <button
             className="btn btn-ghost btn-sm leave-btn"
@@ -126,6 +149,17 @@ export default function GameScreen({ room, game, session, onUpdate }: Props) {
         )}
       </aside>
 
+      <EventNotices game={game} me={me} />
+      {rulesOpen && <RulesDialog rules={game.rules} onClose={() => setRulesOpen(false)} />}
+      {!wide && !controlsVisible && me && (myTurn || (game.phase === 'AUCTION' && game.auction?.participantIds.includes(me.id))) && (
+        <button
+          type="button"
+          className="jump-to-controls"
+          onClick={() => mobileControlsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+        >
+          {game.phase === 'AUCTION' ? 'Auction - place your bid ↓' : 'Your turn ↓'}
+        </button>
+      )}
       {toast && (
         <div className="toast" role="alert">
           {toast}

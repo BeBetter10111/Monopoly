@@ -37,8 +37,9 @@ public record GameView(String phase,
     public record TrapView(String type, String ownerId) {
     }
 
+    /** @param targetIds players this card may be used on (TARGET_PLAYER only) */
     public record PendingView(String type, String playerId, Integer tileIndex, int price, String message,
-                              String cardEffect) {
+                              String cardEffect, List<String> targetIds) {
     }
 
     /** Bids stay secret until the auction closes: only who has already bid is shown. */

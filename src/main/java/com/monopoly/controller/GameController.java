@@ -220,11 +220,12 @@ public class GameController {
 
         context.resetTrapRentMultiplier();
         Trap trap = tile.hasTrap() ? tile.getTrap() : null;
-        if (trap != null && trap.getOwner() != player && !trap.getOwner().isBankrupt()) {
+        if (trap != null && trap.getOwner() != player && !trap.getOwner().isBankrupt() && trap.canTrigger(player)) {
             TrapEffect effect = trap.trigger(player, config.difficulty());
             tile.removeTrap();
             context.setTrapRentMultiplier(effect.getRentMultiplier());
             if (effect.getExtraTurnsPenalty() > 0) player.reduceDebtTurns(effect.getExtraTurnsPenalty());
+            if (player.isFrozen()) canRollAgain = false; // frozen on the spot: no extra roll for doubles
             context.log(GameEventType.TRAP_TRIGGERED, player, player.getName() + " triggers " + trap.getOwner().getName()
                     + "'s " + trap.getDescription() + " on " + tile.getName() + "!");
         }
@@ -516,6 +517,9 @@ public class GameController {
         Player target = context.findPlayer(targetId == null ? "" : targetId)
                 .filter(p -> p != player && !p.isBankrupt())
                 .orElseThrow(() -> new GameRuleException("Pick another player who is still in the game."));
+        if (!pending.card().isValidTarget(player, target)) {
+            throw new GameRuleException(target.getName() + " cannot be targeted by this card.");
+        }
         context.clearPendingDecision();
         pending.card().applyTo(player, target, forward, context);
         afterResolution(player);

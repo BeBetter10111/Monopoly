@@ -89,7 +89,7 @@ export default function Tile({ tile, side, style, players, currentPlayerId, owne
               key={p.id}
               src={TOKEN_IMAGES[p.tokenIndex]}
               alt=""
-              className={`token${p.id === currentPlayerId ? ' active' : ''}${p.inJail ? ' jailed' : ''}`}
+              className={`token${p.id === currentPlayerId ? ' active' : ''}${p.inJail ? ' jailed' : ''}${p.frozenTurns > 0 ? ' frozen' : ''}`}
               style={{ '--ring': PLAYER_COLORS[p.colorIndex] } as CSSProperties}
             />
           ))}

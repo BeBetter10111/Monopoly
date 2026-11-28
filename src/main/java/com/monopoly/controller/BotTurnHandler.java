@@ -130,7 +130,9 @@ public class BotTurnHandler implements ITurnHandler {
             }
             case AIRPLANE -> GameCommand.onTile(ActionType.CHOOSE_TILE, bestFlightDestination(game, player, strategy));
             case TARGET_PLAYER -> {
-                Player target = richestOpponent(game, player, false).orElseThrow();
+                Player target = pending.card().validTargets(player, game.getContext()).stream()
+                        .max(Comparator.comparingInt(Player::getNetWorth))
+                        .orElseThrow();
                 yield GameCommand.choosePlayer(target.getId(), false);
             }
         };

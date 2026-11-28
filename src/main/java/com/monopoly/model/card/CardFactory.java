@@ -59,7 +59,7 @@ public final class CardFactory {
         cards.add(new TargetPlayerCard("Choose any player to move 3 spaces forward or backward!", Effect.MOVE));
         cards.add(new TargetPlayerCard("Freeze any player for 1 turn!", Effect.FREEZE));
         cards.add(new TargetPlayerCard("Downgrade a house of another player by 1 level!", Effect.DOWNGRADE_HOUSE));
-        cards.add(new TargetPlayerCard("Swap places with any player! (Hard mode: keep it to escape Jail)", Effect.SWAP));
+        cards.add(new TargetPlayerCard("Swap places with any player! (In Hard mode you keep this card to escape jail.)", Effect.SWAP));
 
         return new CardDeck(cards, random);
     }

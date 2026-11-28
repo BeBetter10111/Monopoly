@@ -2,6 +2,7 @@ import { useState, type CSSProperties } from 'react';
 import DiceView from './DiceView';
 import AuctionPanel from './AuctionPanel';
 import TurnTimer from './TurnTimer';
+import TargetPicker from './TargetPicker';
 import { PLAYER_COLORS, TOKEN_IMAGES, money } from '../boardMeta';
 import type { ActionRequest, GameView, PlayerView } from '../types';
 
@@ -13,13 +14,6 @@ interface Props {
   canTrade: boolean;
   onTrade: () => void;
 }
-
-const EFFECT_TEXT: Record<string, string> = {
-  SEND_TO_JAIL: 'Send to jail',
-  FREEZE: 'Freeze',
-  DOWNGRADE_HOUSE: 'Downgrade',
-  SWAP: 'Swap with',
-};
 
 /** The panel in the middle of the board: dice, whose turn it is, and the buttons for the current step. */
 export default function TurnControls({ game, me, busy, act, canTrade, onTrade }: Props) {
@@ -157,44 +151,7 @@ export default function TurnControls({ game, me, busy, act, canTrade, onTrade }:
           )}
 
           {game.phase === 'AWAITING_DECISION' && pending?.type === 'TARGET_PLAYER' && (
-            <div className="decision">
-              <p className="status-text">{pending.message}</p>
-              <div className="target-list">
-                {others.map((p) =>
-                  pending.cardEffect === 'MOVE' ? (
-                    <div key={p.id} className="target-row">
-                      <span>{p.name}</span>
-                      <button
-                        className="btn btn-sm"
-                        type="button"
-                        disabled={busy}
-                        onClick={() => act({ type: 'CHOOSE_PLAYER', targetPlayerId: p.id, forward: false })}
-                      >
-                        3 back
-                      </button>
-                      <button
-                        className="btn btn-sm"
-                        type="button"
-                        disabled={busy}
-                        onClick={() => act({ type: 'CHOOSE_PLAYER', targetPlayerId: p.id, forward: true })}
-                      >
-                        3 forward
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      key={p.id}
-                      className="btn"
-                      type="button"
-                      disabled={busy}
-                      onClick={() => act({ type: 'CHOOSE_PLAYER', targetPlayerId: p.id })}
-                    >
-                      {EFFECT_TEXT[pending.cardEffect ?? ''] ?? 'Choose'} {p.name}
-                    </button>
-                  ),
-                )}
-              </div>
-            </div>
+            <TargetPicker game={game} me={me} pending={pending} busy={busy} act={act} />
           )}
 
           {game.phase === 'POST_ROLL' && (
