@@ -3,82 +3,64 @@ package com.monopoly.model.tile;
 import com.monopoly.context.GameContext;
 import com.monopoly.model.player.Player;
 
-public class PropertyTile extends Tile {
+/**
+ * A street that belongs to a colour group and can hold houses / a hotel.
+ * houses: 0..4 = number of houses, 5 = hotel.
+ */
+public class PropertyTile extends OwnableTile {
 
-    private static final int MAX_HOUSES   = 4;
-    private static final int HOTEL_MARKER = 5;
-    private static final int MORTGAGE_RATE        = 50;
-    private static final int REDEEM_RATE          = 55;
-    private static final int MORTGAGE_TURN_LIMIT  = 3;
+    public static final int MAX_HOUSES = 4;
+    public static final int HOTEL_MARKER = 5;
 
-    private final int   price;
-    private final int[] rentTiers;
+    private final int[] rentTiers;   // [base, 1 house, 2, 3, 4, hotel]
     private final String colorGroup;
-    private final int   houseCost;
+    private final int groupSize;
+    private final int houseCost;
 
-    private Player  owner;
-    private int     houses;
-    private boolean mortgaged;
-    private int     mortgageTurnsLeft;
+    private int houses;
 
-    public PropertyTile(int position, String name,
-                        int price, int[] rentTiers,
-                        String colorGroup, int houseCost) {
-        super(position, name);
-        this.price            = price;
-        this.rentTiers        = rentTiers.clone();
-        this.colorGroup       = colorGroup;
-        this.houseCost        = houseCost;
-        this.owner            = null;
-        this.houses           = 0;
-        this.mortgaged        = false;
-        this.mortgageTurnsLeft = 0;
+    public PropertyTile(int position, String name, int price, int[] rentTiers,
+                        String colorGroup, int groupSize, int houseCost) {
+        super(position, name, price);
+        if (rentTiers.length != 6) {
+            throw new IllegalArgumentException("rentTiers needs 6 values: base, 1-4 houses, hotel");
+        }
+        this.rentTiers = rentTiers.clone();
+        this.colorGroup = colorGroup;
+        this.groupSize = groupSize;
+        this.houseCost = houseCost;
     }
 
     @Override
-    public void onLand(Player player, GameContext context) {
-        if (owner == null) {
-            player.notifyLandedOnUnowned(this);
-            return;
-        }
-
-        if (mortgaged) {
-            return;
-        }
-
-        if (owner.equals(player)) {
-            return;
-        }
-
-        int rent = calcRent(player, context);
-        boolean paid = player.pay(rent);
-
-        if (!paid) {
-            context.getBank().handleDebt(player, owner, rent);
-            return;
-        }
-
-        owner.receive(rent);
-        context.getBank().logTransaction(player, owner, rent);
-    }
-
     public int calcRent(Player lander, GameContext context) {
         if (houses == 0) {
-            boolean monopoly = hasMonopoly();
-            return monopoly ? rentTiers[0] * 2 : rentTiers[0];
+            // đủ bộ màu mà chưa xây nhà thì tiền thuê gấp đôi
+            return hasMonopoly() ? rentTiers[0] * 2 : rentTiers[0];
         }
+        return rentTiers[Math.min(houses, HOTEL_MARKER)];
+    }
 
-        int tier = Math.min(houses, HOTEL_MARKER);
-        return rentTiers[tier];
+    /** True when the owner holds every street of this colour and none is mortgaged. */
+    public boolean hasMonopoly() {
+        Player owner = getOwner();
+        if (owner == null) return false;
+        long owned = owner.getProperties().stream()
+                .filter(p -> p.getColorGroup().equals(colorGroup) && !p.isMortgaged())
+                .count();
+        return owned == groupSize;
+    }
+
+    public boolean canBuildHouse() {
+        return getOwner() != null && !isMortgaged() && hasMonopoly() && houses < HOTEL_MARKER;
     }
 
     public boolean buildHouse(GameContext context) {
-        if (owner == null || mortgaged)          return false;
-        if (!hasMonopoly())                       return false;
-        if (houses >= HOTEL_MARKER)               return false;
-
-        boolean paid = owner.pay(houseCost);
-        if (!paid) return false;
+        if (!canBuildHouse()) return false;
+        boolean supplyLeft = houses < MAX_HOUSES
+                ? context.getBank().getHousePool() > 0
+                : context.getBank().getHotelPool() > 0;
+        if (!supplyLeft) return false;
+        if (!getOwner().spend(houseCost)) return false;
 
         if (houses < MAX_HOUSES) {
             context.getBank().useHouse();
@@ -86,83 +68,47 @@ public class PropertyTile extends Tile {
             context.getBank().returnHouses(MAX_HOUSES);
             context.getBank().useHotel();
         }
-
         houses++;
         return true;
     }
 
+    /** Sells one level back to the bank for half the build cost. */
     public boolean sellHouse(GameContext context) {
-        if (houses == 0) return false;
-
+        if (houses == 0 || getOwner() == null) return false;
         if (houses == HOTEL_MARKER) {
             context.getBank().returnHotel();
             context.getBank().useHouses(MAX_HOUSES);
         } else {
             context.getBank().returnHouse();
         }
-
         houses--;
-        owner.receive(houseCost / 2);
+        getOwner().receive(houseCost / 2);
         return true;
     }
 
-    public boolean mortgage(GameContext context) {
-        if (mortgaged || owner == null) return false;
-        if (houses > 0)                 return false;
-
-        int mortgageValue = price * MORTGAGE_RATE / 100;
-        owner.receive(mortgageValue);
-        mortgaged = true;
-        mortgageTurnsLeft = MORTGAGE_TURN_LIMIT;
+    /** Removes one level without paying anything (used by the "downgrade" card). */
+    public boolean downgrade() {
+        if (houses == 0) return false;
+        houses--;
         return true;
     }
 
-    public boolean redeem(GameContext context) {
-        if (!mortgaged || owner == null) return false;
-
-        int redeemCost = price * REDEEM_RATE / 100;
-        boolean paid = owner.pay(redeemCost);
-        if (!paid) return false;
-
-        mortgaged = false;
-        mortgageTurnsLeft = 0;
-        return true;
+    @Override
+    public boolean canMortgage() {
+        return super.canMortgage() && houses == 0;
     }
 
-    public void decrementMortgageTurn() {
-        if (mortgaged && mortgageTurnsLeft > 0) {
-            mortgageTurnsLeft--;
-        }
+    @Override
+    public void releaseToBank() {
+        houses = 0;
+        super.releaseToBank();
     }
 
-    public boolean isMortgageExpired() {
-        return mortgaged && mortgageTurnsLeft == 0;
-    }
-
-    public boolean hasMonopoly() {
-        if (owner == null) return false;
-        return owner.getProperties().stream()
-                .filter(p -> p.getColorGroup().equals(this.colorGroup))
-                .count() == getGroupSize();
-    }
-
-    private long getGroupSize() {
-        return switch (colorGroup) {
-            case "Brown", "DarkBlue" -> 2;
-            default -> 3;
-        };
-    }
-
-    public void setOwner(Player owner) { this.owner = owner; }
-    public Player getOwner()           { return owner; }
-    public int getPrice()              { return price; }
-    public int[] getRentTiers()        { return rentTiers.clone(); }
-    public String getColorGroup()      { return colorGroup; }
-    public int getHouseCost()          { return houseCost; }
-    public int getHouses()             { return houses; }
-    public boolean isMortgaged()       { return mortgaged; }
-    public int getMortgageTurnsLeft()  { return mortgageTurnsLeft; }
-    public boolean hasHotel()          { return houses == HOTEL_MARKER; }
-    public int getMortgageValue()      { return price * MORTGAGE_RATE / 100; }
-    public int getRedeemCost()         { return price * REDEEM_RATE / 100; }
+    public int[] getRentTiers() { return rentTiers.clone(); }
+    public String getColorGroup() { return colorGroup; }
+    public int getGroupSize() { return groupSize; }
+    public long getTotalInColorGroup() { return groupSize; }
+    public int getHouseCost() { return houseCost; }
+    public int getHouses() { return houses; }
+    public boolean hasHotel() { return houses == HOTEL_MARKER; }
 }

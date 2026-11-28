@@ -1,32 +1,30 @@
 package com.monopoly.model.card.chance;
 
+import com.monopoly.context.GameContext;
 import com.monopoly.model.card.ChanceCard;
 import com.monopoly.model.player.Player;
-import com.monopoly.context.GameContext;
+import com.monopoly.observer.GameEventType;
 
 public class RepairCard extends ChanceCard {
-        private int costPerHouse;
-        private int costPerHotel;
+    private final int costPerHouse;
+    private final int costPerHotel;
 
-        public RepairCard(String description, int costPerHouse, int costPerHotel){
-            super(description);
-            this.costPerHouse = costPerHouse;
-            this.costPerHotel = costPerHotel;
+    public RepairCard(String description, int costPerHouse, int costPerHotel) {
+        super(description);
+        this.costPerHouse = costPerHouse;
+        this.costPerHotel = costPerHotel;
+    }
+
+    @Override
+    public void apply(Player player, GameContext context) {
+        int houses = context.getHousesOwnedBy(player);
+        int hotels = context.getHotelsOwnedBy(player);
+
+        if (houses == 0 && hotels == 0) {
+            context.log(GameEventType.INFO, player, player.getName() + " has no buildings - no repair fee.");
+            return;
         }
-        @Override
-        public void apply(Player player, GameContext context){
-            int houses = context.getHousesOwnedBy(player);
-            int hotels = context.getHotelsOwnedBy(player);
-
-            // Logic tính tiền để chi trả nếu có nhà hoặc khách sạn
-            if(houses == 0 && hotels == 0){
-                System.out.println(player.getName() + " has no houses or hotels.No repair fee.");
-                return; // Ngay lập tức kết thúc phương thức này
-            }
-
-            int total = (houses * costPerHouse) + (hotels * costPerHotel);
-            player.deductBalance(total);
-            System.out.println(player.getName() + " paid $" + total + " for repairing.");
-        }
-
+        int total = houses * costPerHouse + hotels * costPerHotel;
+        context.payToBank(player, total, "repairs");
+    }
 }

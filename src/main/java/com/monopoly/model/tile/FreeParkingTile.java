@@ -3,10 +3,17 @@ package com.monopoly.model.tile;
 import com.monopoly.context.GameContext;
 import com.monopoly.model.player.Player;
 
+/**
+ * Free resting corner (shown as the "Airport" corner on this board).
+ */
 public class FreeParkingTile extends Tile {
 
+    public FreeParkingTile(int position, String name) {
+        super(position, name);
+    }
+
     public FreeParkingTile(int position) {
-        super(position, "Free Parking");
+        this(position, "Free Parking");
     }
 
     @Override

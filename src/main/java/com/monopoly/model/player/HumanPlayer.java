@@ -1,22 +1,16 @@
 package com.monopoly.model.player;
 
-
-import com.monopoly.model.tile.PropertyTile;
-
+/**
+ * A person playing from a browser. All decisions come from the UI.
+ */
 public class HumanPlayer extends Player {
-    public HumanPlayer(String name, int initialBalance) {
-        super(name, initialBalance);
+
+    public HumanPlayer(String id, String name, int initialBalance, int tokenIndex) {
+        super(id, name, initialBalance, tokenIndex);
     }
 
     @Override
-    public void takeTurn(int dice1, int dice2) {
-        move(dice1 + dice2);
-    }
-
-    @Override
-    public void onLandDecision(PropertyTile property, boolean wantToBuy) {
-        if (wantToBuy && deductBalance(property.getPrice())) {
-            property.setOwner(this);
-        }
+    public boolean isBot() {
+        return false;
     }
 }

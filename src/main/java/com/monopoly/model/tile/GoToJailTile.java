@@ -11,7 +11,6 @@ public class GoToJailTile extends Tile {
 
     @Override
     public void onLand(Player player, GameContext context) {
-        JailTile.sendToJail(player);
-        context.getBank().notifyEvent("PLAYER_JAILED", player);
+        context.sendToJail(player);
     }
 }

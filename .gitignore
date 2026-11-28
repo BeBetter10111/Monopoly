@@ -1,0 +1,21 @@
+# Java / Maven
+target/
+*.class
+*.log
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/*.tsbuildinfo
+
+# Built frontend copied in by the Docker build
+src/main/resources/static/
+
+# IDE / OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# Local docker compose settings
+.env

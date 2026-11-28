@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: monopoly
+    runtime: docker
+    plan: free
+    branch: Develop
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeploy: true
+    # Only redeploy when something that ends up in the image changes (not for README edits etc.).
+    buildFilter:
+      paths:
+        - src/main/**
+        - frontend/**
+        - pom.xml
+        - Dockerfile
+        - .dockerignore
+    # Games are kept in memory: keep exactly one instance.
+    numInstances: 1

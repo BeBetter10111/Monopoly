@@ -1,43 +1,51 @@
 package com.monopoly.model.card;
 
-import com.monopoly.model.card.Card;
+import com.monopoly.interfaces.ICard;
+
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Collections; // Dùng để lấy method shuffle ( trộn )
-import java.util.Deque; // Dùng để duyệt 2 chiều
+import java.util.Collections; // Dùng để lấy method shuffle (trộn)
+import java.util.Deque;       // Dùng để duyệt 2 chiều
 import java.util.List;
+import java.util.Random;
 
 public class CardDeck {
-    private Deque<ICard> cards; // Bộ bài đang dùng
-    private List<ICard> allCards; // Lưu lại nguyên bộ bài gốc để dùng refill
+    private final List<ICard> allCards; // Lưu lại nguyên bộ bài gốc để dùng refill
+    private final Random random;
+    private Deque<ICard> cards;         // Bộ bài đang dùng
 
-    public CardDeck(List<ICard> cards){
-        this.allCards = new ArrayList<>(cards); // Sao chép List gốc vào
-        this.cards = new ArrayDeque<>(cards); // Tạo Deque dựa trên cái List đươc đưa vào
-
-    }
-    public ICard draw(){ // Rút bài
-        if(cards.isEmpty()){
-            refill(); // Hết bài thì xào lại
-        }
-        return cards.poll(); // Bốc lá đầu rồi xóa lá đó
+    public CardDeck(List<ICard> cards) {
+        this(cards, new Random());
     }
 
-    /*
-    Lưu ý phải đổi Deque -> List để có thể dùng được shuffle vì Collections.shuffle chỉ hoạt động trực tiếp với List mà thôi
-     */
-    public void shuffle(){ // Xào bài
-        List<ICard> list = new ArrayList<>(cards);
-        Collections.shuffle(list); // Xáo randomly
-        cards = new ArrayDeque<>(list); // Đổi lại thành Deque
-    }
-
-    public void refill(){
-        cards = new ArrayDeque<>(allCards); //Copy bài gốc vào lại
+    public CardDeck(List<ICard> cards, Random random) {
+        this.allCards = new ArrayList<>(cards);
+        this.random = random;
+        this.cards = new ArrayDeque<>(cards);
         shuffle();
     }
 
-    public int size(){
+    /** Rút bài. Hết bài thì xào lại bộ gốc. */
+    public ICard draw() {
+        if (cards.isEmpty()) {
+            refill();
+        }
+        return cards.poll();
+    }
+
+    /** Collections.shuffle chỉ hoạt động với List nên phải đổi Deque -> List. */
+    public void shuffle() {
+        List<ICard> list = new ArrayList<>(cards);
+        Collections.shuffle(list, random);
+        cards = new ArrayDeque<>(list);
+    }
+
+    public void refill() {
+        cards = new ArrayDeque<>(allCards);
+        shuffle();
+    }
+
+    public int size() {
         return cards.size();
     }
 }
