@@ -1,0 +1,13 @@
+# Render Blueprint: https://render.com/docs/blueprint-spec
+# In Render: New + → Blueprint → pick this repository.
+services:
+  - type: web
+    name: monopoly
+    runtime: docker
+    plan: free
+    branch: Develop
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeploy: true
+    # Games are kept in memory: keep exactly one instance.
+    numInstances: 1

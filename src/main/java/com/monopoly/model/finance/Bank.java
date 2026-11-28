@@ -2,94 +2,77 @@ package com.monopoly.model.finance;
 
 import com.monopoly.model.player.Player;
 
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
+
+/**
+ * The bank: pays salaries and card rewards, collects taxes, and holds the house / hotel supply.
+ * It also remembers the last dice total (needed for utility rent) and a short transaction history.
+ */
 public class Bank {
-    private int treasury;
+
+    public static final String NAME = "Bank";
+    private static final int HISTORY_SIZE = 200;
+
     private int housePool;
     private int hotelPool;
-    private int totalMoney;
-    private int lastDiceTotal;
+    private int lastDiceTotal = 2;
+    private final Deque<Transaction> history = new ArrayDeque<>();
 
-    public Bank(int initialMoney, int houseCount, int hotelCount) {
-        this.totalMoney = initialMoney;
-        this.treasury = initialMoney;
+    public Bank(int houseCount, int hotelCount) {
         this.housePool = houseCount;
         this.hotelPool = hotelCount;
     }
 
-    public int getTotalMoney() {
-        return totalMoney;
+    /** Classic supply: 32 houses, 12 hotels. */
+    public Bank() {
+        this(32, 12);
     }
 
-    public int getLastDiceTotal() {
-        return lastDiceTotal;
-    }
+    public int getLastDiceTotal() { return lastDiceTotal; }
 
     public void setLastDiceTotal(int lastDiceTotal) {
         this.lastDiceTotal = Math.max(2, lastDiceTotal);
     }
 
-    public void addMoney(int amount) {
-        if (amount > 0) {
-            totalMoney += amount;
-        }
-    }
-
-    public boolean deductMoney(int amount) {
-        if (amount > 0 && totalMoney >= amount) {
-            totalMoney -= amount;
-            return true;
-        }
-        return false;
-    }
-
+    /** The bank never runs out of money. */
     public void pay(Player player, int amount) {
-        if (amount <= 0 || player == null) return;
-        if (deductMoney(amount)) {
-            player.receive(amount);
-        }
+        if (player == null || amount <= 0) return;
+        player.receive(amount);
+        record(NAME, player.getName(), amount, "bank payment");
     }
 
-    public void collect(int amount) {
-        addMoney(amount);
+    public void collect(Player player, int amount, String reason) {
+        record(player == null ? "?" : player.getName(), NAME, amount, reason);
     }
 
-    public void handleDebt(Player debtor, Player creditor, int amount) {
-        if (debtor == null || amount <= 0) return;
-        debtor.markDebt(3);
-        if (creditor != null) {
-            creditor.receive(Math.max(0, debtor.getBalance()));
-        }
+    public void record(String from, String to, int amount, String reason) {
+        history.addLast(new Transaction(from, to, amount, reason));
+        while (history.size() > HISTORY_SIZE) history.removeFirst();
     }
 
-    public void logTransaction(Player from, Player to, int amount) {
-        // keep method for compatibility with tile logic
+    public List<Transaction> getHistory() {
+        return new ArrayList<>(history);
     }
 
-    public void notifyEvent(String eventType, Player player) {
-        // hook for observer integration later
-    }
+    // ── buildings supply ──
 
-    public void useHouse() {
-        if (housePool > 0) housePool--;
-    }
+    public int getHousePool() { return housePool; }
+    public int getHotelPool() { return hotelPool; }
+
+    public void useHouse() { if (housePool > 0) housePool--; }
 
     public void useHouses(int count) {
         for (int i = 0; i < count; i++) useHouse();
     }
 
-    public void returnHouse() {
-        housePool++;
-    }
+    public void returnHouse() { housePool++; }
 
-    public void returnHouses(int count) {
-        housePool += Math.max(0, count);
-    }
+    public void returnHouses(int count) { housePool += Math.max(0, count); }
 
-    public void useHotel() {
-        if (hotelPool > 0) hotelPool--;
-    }
+    public void useHotel() { if (hotelPool > 0) hotelPool--; }
 
-    public void returnHotel() {
-        hotelPool++;
-    }
+    public void returnHotel() { hotelPool++; }
 }

@@ -27,4 +27,9 @@ public class IceTrap extends Trap {
     public String getDescription() {
         return "Ice trap";
     }
+
+    @Override
+    public TrapType getType() {
+        return TrapType.ICE;
+    }
 }

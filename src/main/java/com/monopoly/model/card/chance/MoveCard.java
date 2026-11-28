@@ -1,30 +1,30 @@
 package com.monopoly.model.card.chance;
 
+import com.monopoly.context.GameContext;
 import com.monopoly.model.card.ChanceCard;
 import com.monopoly.model.player.Player;
-import com.monopoly.context.GameContext;
 
+/**
+ * absolute = true  → đi thẳng tới ô {@code value} (luôn đi tiến, qua GO thì nhận $200)
+ * absolute = false → đi {@code value} bước (âm = đi lùi)
+ * After moving, the player resolves the tile they land on.
+ */
 public class MoveCard extends ChanceCard {
-    private int value;
-    private boolean absolute; // Đại diện cho bến tàu/GO
+    private final int value;
+    private final boolean absolute;
 
-    public MoveCard(String description, int value, boolean absolute){
+    public MoveCard(String description, int value, boolean absolute) {
         super(description);
         this.value = value;
         this.absolute = absolute;
     }
 
     @Override
-    public void apply(Player player, GameContext context){
-        if(absolute){
-            int oldPos = player.getPosition();
-            player.setPosition(value);
-
-            if(value < oldPos){
-                player.addBalance(200);
-                }
-            }else{
-            player.move(value); // trong phương thức(method) move() ở player đã có sẵn logic +200 khi di chuển bằng step rồi
+    public void apply(Player player, GameContext context) {
+        boolean passedGo = absolute ? player.advanceTo(value) : player.move(value);
+        if (passedGo) {
+            context.notifyPassedGo(player);
         }
+        context.landOn(player);
     }
 }

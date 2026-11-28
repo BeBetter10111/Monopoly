@@ -3,9 +3,11 @@ package com.monopoly.model.tile;
 import com.monopoly.context.GameContext;
 import com.monopoly.model.player.Player;
 
+/**
+ * GO. The $200 bonus is paid by {@link Player#move(int)} when passing or landing,
+ * so landing here does nothing extra (otherwise the player would be paid twice).
+ */
 public class GoTile extends Tile {
-
-    private static final int PASS_GO_REWARD = 200;
 
     public GoTile(int position) {
         super(position, "GO");
@@ -13,11 +15,10 @@ public class GoTile extends Tile {
 
     @Override
     public void onLand(Player player, GameContext context) {
-        context.getBank().pay(player, PASS_GO_REWARD);
-        player.receive(PASS_GO_REWARD);
+        // bonus already paid while moving
     }
 
     public int getReward() {
-        return PASS_GO_REWARD;
+        return Player.GO_BONUS;
     }
 }

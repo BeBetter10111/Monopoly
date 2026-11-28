@@ -1,89 +1,170 @@
-# CookOff Arena
+# Monopoly Online
 
-CookOff Arena is a Java OOP game where two players (Human vs Human or Human vs AI) cook and compete on score.
+An online, multiplayer Monopoly game with a world-cities board, traps, a debt system and bots.
 
-## OOP + SOLID Focus
+- **Backend:** Java 21 + Spring Boot 3 (REST + WebSocket/STOMP). The whole game engine is plain, framework-free Java.
+- **Frontend:** React 18 + TypeScript + Vite.
+- **Deploy:** one Docker image (backend serves the built frontend) on Render.
 
-- Encapsulation: internal player data and domain state are hidden behind methods.
-- Inheritance and polymorphism: `IPlayer`, `IJudge`, `IAIStrategy` allow runtime behavior changes.
-- Abstraction: UI, battle, scoring, and data loading are separate concerns.
-- SOLID:
-  - SRP: each class has a single responsibility.
-  - OCP: add new judges/strategies without changing core flow.
-  - LSP: `HumanPlayer` and `AIPlayer` are interchangeable as `IPlayer`.
-  - ISP: small interfaces (`IPlayer`, `IJudge`, `IAIStrategy`).
-  - DIP: `BattleSession` depends on `IJudge` and `Timer` abstractions/injected dependencies.
-
-## Project Structure
-
-Matches your requested package architecture:
-
-- `core`: game loop, state, event bus
-- `domain`: pure models
-- `player`: player classes + AI strategy pattern
-- `battle`: session/timer/leaderboard + judge pattern
-- `ui`: menu and battle rendering
-- `infrastructure`: recipe loading from JSON
-
-## Run
-
-### Maven
-
-```bash
-mvn clean test
-mvn exec:java
+```
+Browser (React)  ── REST: create/join/start/actions ──►  Spring Boot  ──►  GameController (engine)
+                 ◄── WebSocket /ws: full room snapshot ──  RoomService (rooms in memory, bot runner)
 ```
 
-### Gradle
+---
 
-```bash
-gradle test
-gradle run
+## Features
+
+- Create a room, share the 6-letter code / invite link, up to **4 players**.
+- Empty seats are filled with **Aggressive** or **Conservative** bots (or play humans only).
+- **Easy / Hard** difficulty.
+- Live updates for everyone at the table (WebSocket). A page refresh reconnects you to your seat.
+- Spectators can open any room link and watch.
+- Works on desktop and phones.
+
+## Rules implemented
+
+| Rule | Easy | Hard |
+|---|---|---|
+| Starting money | $1,500 | $1,000 |
+| Bail | $50 | $100 |
+| Trap price | $100 | $150 |
+| Turns to repay a debt | 3 | 2 |
+| Turn limit (then richest wins) | 200 turns (≈50 rounds) | 160 turns (≈40 rounds) |
+
+- **Classic:** passing GO pays $200. Doubles roll again, and three doubles send you to jail. A whole colour group doubles the base rent and allows houses and then a hotel. Stations pay $25/50/100/200 rent, utilities pay dice ×4 or ×10, tax tiles cost $100.
+- **Jail:** roll doubles, pay bail, or use a *Get out of jail* card. On the 3rd failed roll the bail is charged automatically.
+- **Traps (custom):** hide one trap at a time on a tile you own.
+  - *Ice*: freezes the victim (1 turn in Easy, 2 in Hard) and multiplies the rent (×2, ×3 in Hard).
+  - *Spring*: pushes the victim back 2 tiles and doubles the rent.
+  - *Swap*: you and the victim trade places.
+- **Target cards (custom):** Chance cards let you send a player to jail, move them 3 forward or back, freeze them, downgrade one of their buildings, or swap places. In Hard mode the Swap card is kept and can be used from jail to send someone else in your place.
+- **Airplane cards:** fly to any tile.
+- **Debt (custom):** an unpaid rent or tax puts you below $0. Sell buildings or mortgage before your grace turns run out, or you go bankrupt. You can also declare bankruptcy yourself.
+- **Mortgage (custom):** you get 50% of the price. Redeeming costs 55% and must happen within **3 of your turns**, otherwise the bank takes the tile back.
+- Bankrupt players' tiles go back to the bank. The last player standing wins.
+
+Not implemented (yet): auctions and trading between players.
+
+---
+
+## Project structure
+
+```
+pom.xml                         Maven build (Spring Boot)
+Dockerfile, render.yaml         Production image + Render blueprint
+src/main/java/com/monopoly/
+├─ Main.java                    Spring Boot entry point
+├─ controller/                  GAME ENGINE: GameController (turn state machine), TurnManager,
+│                               GameConfig, GameCommand, PendingDecision, BotTurnHandler, HardModeService
+├─ context/GameContext.java     What tiles/cards may touch: money, log, pending decisions
+├─ model/
+│  ├─ board/                    Board, BoardFactory (the 40 tiles of BoardGame.png)
+│  ├─ tile/                     Tile → OwnableTile → Property/Railroad/Utility, Tax, Jail, ...
+│  ├─ card/                     CardDeck, CardFactory, chance/*, community/*
+│  ├─ player/                   Player → HumanPlayer, AIPlayer
+│  ├─ trap/                     Trap → Ice/Spring/Swap, TrapType, TrapEffect
+│  └─ finance/                  Bank, Transaction
+├─ action/                      Buy / Build / Sell / Mortgage / Redeem actions
+├─ strategy/                    Aggressive / Conservative buy strategies
+├─ observer/                    GameEvent, GameEventType, UIObserver
+├─ interfaces/                  IPlayer, ICard, ITileAction, IAction, IBuyStrategy, ITurnHandler, IGameObserver
+├─ room/                        GameRoom, RoomService (lobby, bots, broadcasting)
+└─ web/                         REST controller, WebSocket config, DTOs, error handling, SPA routing
+src/test/java/com/monopoly/     JUnit tests (engine, tiles, bank, player, REST API, 40 bot-only games)
+frontend/                       React app (Vite)
+└─ public/img/                  All board/token/dice images
 ```
 
-## Notes
+## OOP & design patterns
 
-- Recipes are loaded from `src/main/resources/recipes.json`.
-- If loading fails, app falls back to default in-code recipes.
-- Current gameplay supports:
-  - multi-round match (1-5 rounds)
-  - replay loop (`Play again?`)
-  - switchable judge mode: `ScoreJudge`, `TimeJudge`, `CompositeJudge`
+| Pattern / principle | Where |
+|---|---|
+| **State machine** | `GameController` phases: `WAITING_ROLL → AWAITING_DECISION → POST_ROLL → GAME_OVER` |
+| **Strategy** | `IBuyStrategy` → `AggressiveBuyStrategy`, `ConservativeBuyStrategy` (injected into `AIPlayer`) |
+| **Command** | `IAction` → `BuyPropertyAction`, `BuildHouseAction`, `SellHouseAction`, `MortgageAction`, `RedeemAction`; `GameCommand` for player requests |
+| **Observer** | `IGameObserver` → `UIObserver` (game log); `GameContext.log()` notifies observers |
+| **Factory** | `BoardFactory`, `CardFactory`, `TrapType.create()` |
+| **Template method** | `OwnableTile.onLand()` is shared; subclasses only implement `calcRent()` |
+| **Polymorphism / LSP** | Every tile is an `ITileAction`; every card an `ICard`; humans and bots are both `Player` and go through the same `GameController.handle()` |
+| **SRP** | Engine knows nothing about HTTP; `RoomService` knows nothing about rules; DTOs only map data |
+| **DIP** | `BotTurnHandler` depends on `ITurnHandler`/`IBuyStrategy`; `Dice` can be replaced (tests use `FixedDice`) |
 
-## Report-Ready SOLID Mapping
+---
 
-### SRP (Single Responsibility)
+## Run locally
 
-- `RecipeLoader` only loads recipe data.
-- `BattleSession` only runs a round and creates result objects.
-- `MenuUI` only handles user input flow.
+Requirements: **Java 21**, **Maven 3.9+**, **Node 20+**.
 
-### OCP (Open/Closed)
+**Option A: development (hot reload)**
 
-- Add new scoring behavior by creating another `IJudge` implementation.
-- Add new AI behavior by creating another `IAIStrategy` implementation.
-- Core loop does not change when new implementations are added.
+Run the backend in one terminal (port 8080):
 
-### LSP (Liskov Substitution)
+```bash
+mvn spring-boot:run
+```
 
-- `HumanPlayer` and `AIPlayer` are both used through `IPlayer` in `GameLoop`.
-- `ScoreJudge`, `TimeJudge`, and `CompositeJudge` are interchangeable via `IJudge`.
+Then the frontend in a second terminal (port 5173, which proxies `/api` and `/ws` to 8080):
 
-### ISP (Interface Segregation)
+```bash
+cd frontend
+npm install
+npm run dev
+```
 
-- `IPlayer` exposes only battle-relevant player methods.
-- `IJudge` exposes only `evaluate`.
-- `IAIStrategy` focuses only recipe decision and ingredient selection.
+Open http://localhost:5173. To test multiplayer, open a second browser or a private window.
 
-### DIP (Dependency Inversion)
+**Option B: production build in Docker**
 
-- `BattleSession` receives `IJudge` from outside (injection at call site).
-- `GameLoop` depends on abstractions (`IPlayer`, `IJudge`, `IAIStrategy`) instead of concrete internals.
+```bash
+docker build -t monopoly .
+```
 
-## Class Diagram Alignment Notes
+```bash
+docker run -p 8080:8080 monopoly
+```
 
-- Player layer and strategy pattern are fully represented:
-  - `IPlayer`, `HumanPlayer`, `AIPlayer`, `IAIStrategy`, `EasyStrategy`, `HardStrategy`.
-- Battle engine and judge layer are represented:
-  - `BattleSession`, `Timer`, `Leaderboard`, `IJudge`, `ScoreJudge`, `TimeJudge`.
-- Added `AbstractJudge` and `CompositeJudge` to better match abstraction + polymorphic extension in UML direction.
+Open http://localhost:8080.
+
+**Tests**
+
+```bash
+mvn test
+```
+
+```bash
+cd frontend && npm run build
+```
+
+## Deploy to Render
+
+1. Push the repository to GitHub (the blueprint deploys branch `Develop`; change `branch:` in `render.yaml` if needed).
+2. In Render: **New + → Blueprint**, pick the repository. Render reads `render.yaml`, builds the `Dockerfile`, and starts the service. No environment variables are required: Render's `PORT` is read automatically.
+   - Without a blueprint: **New + → Web Service → Docker**, health check path `/health`.
+3. Open the `.onrender.com` URL and create a room.
+
+Notes:
+
+- On the **free plan** the service sleeps after ~15 min without traffic, so the first visit afterwards takes ~30-60 s.
+- Rooms live **in memory**: a redeploy or restart ends running games. Idle rooms are removed after 2 hours.
+- Keep **one instance** (rooms are not shared between instances).
+- Optional settings (Render → Environment): `MONOPOLY_BOT_DELAY_MS` (default 850), `MONOPOLY_ROOM_TTL_MINUTES` (120), `MONOPOLY_MAX_ROOMS` (200).
+
+---
+
+## API
+
+All responses are JSON. Actions need the header `X-Player-Secret` (returned when you create/join).
+
+| Method | Path | Body | Notes |
+|---|---|---|---|
+| POST | `/api/rooms` | `{roomName, difficulty: EASY\|HARD, humanPlayers: 1-4, botMode: AGGRESSIVE\|CONSERVATIVE\|NONE, playerName, tokenIndex: 0-4}` | → `{roomId, playerId, secret, room}` |
+| GET | `/api/rooms/{id}` | | Room + full game snapshot |
+| POST | `/api/rooms/{id}/join` | `{playerName, tokenIndex}` | → `{roomId, playerId, secret, room}` |
+| POST | `/api/rooms/{id}/leave` | | Host leaving closes the room |
+| POST | `/api/rooms/{id}/start` | | Host only; empty seats become bots |
+| POST | `/api/rooms/{id}/actions` | `{type, tileIndex?, targetPlayerId?, forward?, trapType?}` | `type`: `ROLL, BUY, DECLINE_BUY, CHOOSE_TILE, CHOOSE_PLAYER, PAY_BAIL, USE_JAIL_CARD, USE_SWAP_CARD, BUILD_HOUSE, SELL_HOUSE, MORTGAGE, REDEEM, PLACE_TRAP, END_TURN, DECLARE_BANKRUPTCY` |
+| GET | `/health` | | `{status: "ok"}` |
+| WS | `/ws` (STOMP) | subscribe `/topic/rooms/{id}` | Full room snapshot after every change |
+
+Errors: `409` rule violation (e.g. not your turn), `403` wrong secret, `404` unknown room, `400` invalid input. Each comes with `{"error": "..."}`.

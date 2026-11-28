@@ -5,16 +5,19 @@ import com.monopoly.model.card.CommunityChestCard;
 import com.monopoly.model.player.Player;
 
 public class BankMoneyCard extends CommunityChestCard {
-    private int amount;
-    public BankMoneyCard(String description, int amount){
+    private final int amount;
+
+    public BankMoneyCard(String description, int amount) {
         super(description);
         this.amount = amount;
     }
 
     @Override
-    public void apply(Player player, GameContext context){
-        if(amount >= 0){
-            player.addBalance(amount);
+    public void apply(Player player, GameContext context) {
+        if (amount >= 0) {
+            context.payFromBank(player, amount);
+        } else {
+            context.payToBank(player, -amount, getDescription());
         }
     }
 }

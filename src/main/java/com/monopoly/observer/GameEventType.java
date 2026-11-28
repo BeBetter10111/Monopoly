@@ -1,0 +1,28 @@
+package com.monopoly.observer;
+
+public enum GameEventType {
+    GAME_STARTED,
+    TURN_STARTED,
+    TURN_SKIPPED,
+    DICE_ROLLED,
+    MOVED,
+    PASSED_GO,
+    PROPERTY_BOUGHT,
+    PROPERTY_DECLINED,
+    RENT_PAID,
+    TAX_PAID,
+    CARD_DRAWN,
+    JAILED,
+    RELEASED_FROM_JAIL,
+    TRAP_PLACED,
+    TRAP_TRIGGERED,
+    HOUSE_BUILT,
+    HOUSE_SOLD,
+    MORTGAGED,
+    REDEEMED,
+    MORTGAGE_EXPIRED,
+    DEBT,
+    BANKRUPT,
+    GAME_OVER,
+    INFO
+}

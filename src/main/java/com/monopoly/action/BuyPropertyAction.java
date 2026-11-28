@@ -1,28 +1,27 @@
 package com.monopoly.action;
 
 import com.monopoly.context.GameContext;
-import com.monopoly.interfaces.IBuyStrategy;
-import com.monopoly.interfaces.ITileAction;
+import com.monopoly.interfaces.IAction;
 import com.monopoly.model.player.Player;
-import com.monopoly.model.tile.PropertyTile;
-import com.monopoly.model.tile.Tile;
+import com.monopoly.model.tile.OwnableTile;
+import com.monopoly.observer.GameEventType;
 
-public class BuyPropertyAction implements ITileAction {
-    private final IBuyStrategy buyStrategy;
+public class BuyPropertyAction implements IAction {
+    private final OwnableTile tile;
 
-    public BuyPropertyAction(IBuyStrategy buyStrategy) {
-        this.buyStrategy = buyStrategy;
+    public BuyPropertyAction(OwnableTile tile) {
+        this.tile = tile;
     }
 
     @Override
-    public void onLand(Player player, GameContext context) {
-        Tile tile = context.getBoard().getTile(player.getPosition());
-        if (!(tile instanceof PropertyTile property) || property.getOwner() != null) return;
-
-        if (buyStrategy.shouldBuy(property, player) && player.pay(property.getPrice())) {
-            property.setOwner(player);
-            player.addProperty(property);
-            context.getActionHistory().recordAction(player.getName() + " bought " + property.getName());
-        }
+    public boolean execute(Player player, GameContext context) {
+        if (tile.isOwned()) return false;
+        if (!player.spend(tile.getPrice())) return false;
+        tile.setOwner(player);
+        player.addOwnedTile(tile);
+        context.getBank().collect(player, tile.getPrice(), "bought " + tile.getName());
+        context.log(GameEventType.PROPERTY_BOUGHT, player,
+                player.getName() + " buys " + tile.getName() + " for $" + tile.getPrice() + ".");
+        return true;
     }
 }

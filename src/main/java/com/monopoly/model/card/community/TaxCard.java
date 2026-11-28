@@ -5,15 +5,15 @@ import com.monopoly.model.card.CommunityChestCard;
 import com.monopoly.model.player.Player;
 
 public class TaxCard extends CommunityChestCard {
-    private int taxAmount;
+    private final int taxAmount;
 
-    public TaxCard(String description, int taxAmount){
+    public TaxCard(String description, int taxAmount) {
         super(description);
         this.taxAmount = taxAmount;
     }
 
     @Override
-    public void apply(Player player, GameContext context){
-        player.deductBalance(taxAmount);
+    public void apply(Player player, GameContext context) {
+        context.payToBank(player, taxAmount, "taxes");
     }
 }

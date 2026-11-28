@@ -34,5 +34,9 @@ public class SwapTrap extends Trap {
     public String getDescription() {
         return "Swap trap";
     }
-}
 
+    @Override
+    public TrapType getType() {
+        return TrapType.SWAP;
+    }
+}

@@ -1,0 +1,14 @@
+.git
+.github
+.idea
+.vscode
+target
+frontend/node_modules
+frontend/dist
+src/main/resources/static
+*.iml
+*.log
+Dockerfile
+.dockerignore
+render.yaml
+README.md

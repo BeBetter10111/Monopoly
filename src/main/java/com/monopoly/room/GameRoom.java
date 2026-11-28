@@ -1,0 +1,99 @@
+package com.monopoly.room;
+
+import com.monopoly.controller.GameController;
+import com.monopoly.model.GameDifficulty;
+import com.monopoly.observer.UIObserver;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * A lobby room. While WAITING people take seats; when the host starts, empty seats are filled with
+ * bots and a {@link GameController} is created. All access is synchronized on the room instance.
+ */
+public class GameRoom {
+
+    public static final int MAX_PLAYERS = 4;
+    public static final int TOKEN_COUNT = 5;
+
+    private final String id;
+    private final String name;
+    private final GameDifficulty difficulty;
+    private final int humanSeats;
+    private final BotMode botMode;
+    private final List<RoomSeat> seats = new ArrayList<>();
+
+    private String hostPlayerId;
+    private RoomStatus status = RoomStatus.WAITING;
+    private GameController game;
+    private UIObserver log;
+    private Instant lastActivity = Instant.now();
+    private long version;
+    private boolean botStepScheduled;
+
+    public GameRoom(String id, String name, GameDifficulty difficulty, int humanSeats, BotMode botMode) {
+        this.id = id;
+        this.name = name;
+        this.difficulty = difficulty;
+        this.humanSeats = Math.max(1, Math.min(MAX_PLAYERS, humanSeats));
+        this.botMode = this.humanSeats == MAX_PLAYERS ? BotMode.NONE : botMode;
+    }
+
+    public boolean isFull() {
+        return seats.size() >= humanSeats;
+    }
+
+    public boolean isTokenTaken(int tokenIndex) {
+        return seats.stream().anyMatch(s -> s.tokenIndex() == tokenIndex);
+    }
+
+    public void addSeat(RoomSeat seat) {
+        seats.add(seat);
+        if (hostPlayerId == null) hostPlayerId = seat.playerId();
+    }
+
+    public void removeSeat(String playerId) {
+        seats.removeIf(s -> s.playerId().equals(playerId));
+    }
+
+    public Optional<RoomSeat> findBySecret(String secret) {
+        if (secret == null || secret.isBlank()) return Optional.empty();
+        return seats.stream().filter(s -> !s.bot() && s.secret().equals(secret)).findFirst();
+    }
+
+    public int botSeatsToAdd() {
+        if (botMode == BotMode.NONE) return 0;
+        return MAX_PLAYERS - seats.size();
+    }
+
+    public void touch() {
+        lastActivity = Instant.now();
+        version++;
+    }
+
+    // ── getters / setters ──
+
+    public String getId() { return id; }
+    public String getName() { return name; }
+    public GameDifficulty getDifficulty() { return difficulty; }
+    public int getHumanSeats() { return humanSeats; }
+    public BotMode getBotMode() { return botMode; }
+    public List<RoomSeat> getSeats() { return Collections.unmodifiableList(seats); }
+    public String getHostPlayerId() { return hostPlayerId; }
+    public RoomStatus getStatus() { return status; }
+    public void setStatus(RoomStatus status) { this.status = status; }
+    public GameController getGame() { return game; }
+    public UIObserver getLog() { return log; }
+    public Instant getLastActivity() { return lastActivity; }
+    public long getVersion() { return version; }
+    public boolean isBotStepScheduled() { return botStepScheduled; }
+    public void setBotStepScheduled(boolean botStepScheduled) { this.botStepScheduled = botStepScheduled; }
+
+    public void attachGame(GameController game, UIObserver log) {
+        this.game = game;
+        this.log = log;
+    }
+}

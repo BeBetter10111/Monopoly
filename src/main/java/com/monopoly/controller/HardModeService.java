@@ -2,23 +2,25 @@ package com.monopoly.controller;
 
 import com.monopoly.context.GameContext;
 import com.monopoly.model.player.Player;
+import com.monopoly.observer.GameEventType;
 
+/**
+ * Hard mode only: a jailed player can spend a Swap card to trade places with another player,
+ * who goes to jail instead.
+ */
 public class HardModeService {
     public boolean tryUseSwapCardFromJail(Player jailedPlayer, Player target, GameContext context) {
-        if (jailedPlayer == null || target == null) return false;
-        if (!jailedPlayer.isInJail()) return false;
+        if (jailedPlayer == null || target == null || jailedPlayer == target) return false;
+        if (!jailedPlayer.isInJail() || target.isInJail() || target.isBankrupt()) return false;
         if (!jailedPlayer.useHardModeSwapCard()) return false;
 
-        int jailedPos = jailedPlayer.getPosition();
-        jailedPlayer.setPosition(target.getPosition());
+        int targetPos = target.getPosition();
         jailedPlayer.setInJail(false);
+        jailedPlayer.setPosition(targetPos);
+        target.goToJail();
 
-        target.setPosition(jailedPos);
-        target.setInJail(true);
-
-        context.getActionHistory().recordAction(
-            jailedPlayer.getName() + " used hard swap card on " + target.getName() + "."
-        );
+        context.log(GameEventType.JAILED, target,
+                jailedPlayer.getName() + " used a Swap card: " + target.getName() + " goes to jail instead!");
         return true;
     }
 }

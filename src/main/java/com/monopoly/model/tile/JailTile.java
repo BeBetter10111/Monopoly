@@ -5,7 +5,7 @@ import com.monopoly.model.player.Player;
 
 public class JailTile extends Tile {
 
-    public static final int JAIL_POSITION = 10;
+    public static final int JAIL_POSITION = Player.JAIL_POSITION;
 
     public JailTile(int position) {
         super(position, "Jail / Just Visiting");
@@ -13,13 +13,10 @@ public class JailTile extends Tile {
 
     @Override
     public void onLand(Player player, GameContext context) {
-        // Nếu bị gửi vào tù từ GoToJailTile thì player.setInJail(true) đã được gọi rồi
-        // Nếu đi bộ qua hoặc đặt chân thì chỉ là "Just Visiting" — không làm gì
+        // Đi ngang qua hoặc đứng lại chỉ là "Just Visiting" — không làm gì
     }
 
     public static void sendToJail(Player player) {
-        player.setPosition(JAIL_POSITION);
-        player.setInJail(true);
-        player.setJailTurns(0);
+        player.goToJail();
     }
 }

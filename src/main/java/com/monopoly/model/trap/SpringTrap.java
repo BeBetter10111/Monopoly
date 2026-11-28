@@ -53,4 +53,9 @@ public class SpringTrap extends Trap {
     public String getDescription() {
         return "Spring trap";
     }
+
+    @Override
+    public TrapType getType() {
+        return TrapType.SPRING;
+    }
 }
