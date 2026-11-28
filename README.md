@@ -158,11 +158,28 @@ cd frontend && npm run build
    - Without a blueprint: **New + → Web Service → Docker**, health check path `/health`.
 3. Open the `.onrender.com` URL and create a room.
 
-Notes:
+**What to expect on the free plan:**
 
-- On the **free plan** the service sleeps after ~15 min without traffic, so the first visit afterwards takes ~30-60 s.
+| Step | Time |
+|---|---|
+| First deploy (build image + start) | about 5-10 min |
+| Later deploys (dependencies cached) | about 3-5 min |
+| App start on the free 0.1 CPU instance | about 30 s |
+| Wake-up after ~15 min without visitors | about 30-60 s (Render also needs time to start the machine) |
+
+**If a deploy looks stuck or fails:**
+
+- Open the deploy in **Deploys** and read its log. It shows the build, then `Started Main in … seconds`, then *Your service is live*.
+- **Canceled** means it was cancelled by hand or replaced by a newer push. It is not a build error. Use **Manual Deploy → Deploy latest commit** to run it again.
+- If the build log shows strange cache errors, use **Manual Deploy → Clear build cache & deploy**.
+- If you created the service by hand (not as a Blueprint), set **Settings → Health Check Path** to `/health`.
+
+**Notes:**
+
+- The Docker image is tuned for the free plan. It is built with a class data sharing (CDS) archive and a light JIT setting, so the app starts in ~30 s on 0.1 CPU (about 105 s without them) and uses ~85 MB of RAM.
 - Rooms live **in memory**: a redeploy or restart ends running games. Idle rooms are removed after 2 hours.
 - Keep **one instance** (rooms are not shared between instances).
+- `render.yaml` only redeploys when app files change (`src/main`, `frontend`, `pom.xml`, `Dockerfile`), so README edits do not trigger a deploy. This applies to Blueprint services only.
 - Optional settings (Render → Environment): `MONOPOLY_BOT_DELAY_MS` (default 850), `MONOPOLY_AUCTION_SECONDS` (20), `MONOPOLY_TURN_SECONDS` (90), `MONOPOLY_AWAY_TURN_SECONDS` (15), `MONOPOLY_ROOM_TTL_MINUTES` (120), `MONOPOLY_MAX_ROOMS` (200).
 
 ---

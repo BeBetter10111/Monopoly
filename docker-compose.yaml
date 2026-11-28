@@ -1,10 +1,3 @@
-# Run the whole app locally with the same image that Render builds.
-#
-#   docker compose up --build        → http://localhost:8080
-#   docker compose down              → stop
-#
-# Settings can be changed in a .env file next to this one (see .env.example).
-
 name: monopoly
 
 services:
@@ -16,9 +9,11 @@ services:
     container_name: monopoly
     ports:
       - "${HOST_PORT:-8080}:8080"
+    volumes:
+      - ./:/workspace:ro
+      - monopoly-data:/app/data
     environment:
       PORT: "8080"
-      JAVA_OPTS: "${JAVA_OPTS:--XX:MaxRAMPercentage=75 -XX:+UseSerialGC -Xss512k}"
       MONOPOLY_BOT_DELAY_MS: "${MONOPOLY_BOT_DELAY_MS:-850}"
       MONOPOLY_AUCTION_SECONDS: "${MONOPOLY_AUCTION_SECONDS:-20}"
       MONOPOLY_TURN_SECONDS: "${MONOPOLY_TURN_SECONDS:-90}"
@@ -34,3 +29,6 @@ services:
       timeout: 5s
       start_period: 40s
       retries: 3
+
+volumes:
+  monopoly-data:
