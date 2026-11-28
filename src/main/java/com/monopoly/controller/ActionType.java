@@ -20,5 +20,7 @@ public enum ActionType {
     REJECT_TRADE,
     CANCEL_TRADE,
     END_TURN,
-    DECLARE_BANKRUPTCY
+    DECLARE_BANKRUPTCY,
+    /** Leave a running game; allowed at any time. */
+    RESIGN
 }

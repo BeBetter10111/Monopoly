@@ -12,3 +12,6 @@ Dockerfile
 .dockerignore
 render.yaml
 README.md
+docker-compose.yaml
+.env
+.env.example

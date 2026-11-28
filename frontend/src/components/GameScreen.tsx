@@ -7,6 +7,7 @@ import TileDetails from './TileDetails';
 import GameOver from './GameOver';
 import TradeBanner from './TradeBanner';
 import TradeDialog from './TradeDialog';
+import ChatPanel from './ChatPanel';
 import { api, ApiError } from '../api';
 import type { Session } from '../session';
 import type { ActionRequest, GameView, RoomView } from '../types';
@@ -107,6 +108,7 @@ export default function GameScreen({ room, game, session, onUpdate }: Props) {
           />
         )}
         <PlayerList game={game} myId={me?.id ?? null} />
+        <ChatPanel room={room} session={session} onUpdate={onUpdate} />
         <LogPanel game={game} />
         {me && !me.bankrupt && game.phase !== 'GAME_OVER' && (
           <button

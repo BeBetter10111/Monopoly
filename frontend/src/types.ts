@@ -154,6 +154,16 @@ export interface RoomView {
   version: number;
   seats: SeatView[];
   game: GameView | null;
+  chat: ChatMessageView[];
+}
+
+export interface ChatMessageView {
+  seq: number;
+  playerId: string;
+  name: string;
+  text: string;
+  /** server time, epoch milliseconds */
+  at: number;
 }
 
 export interface JoinResponse {

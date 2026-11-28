@@ -1,0 +1,36 @@
+# Run the whole app locally with the same image that Render builds.
+#
+#   docker compose up --build        → http://localhost:8080
+#   docker compose down              → stop
+#
+# Settings can be changed in a .env file next to this one (see .env.example).
+
+name: monopoly
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: monopoly:local
+    container_name: monopoly
+    ports:
+      - "${HOST_PORT:-8080}:8080"
+    environment:
+      PORT: "8080"
+      JAVA_OPTS: "${JAVA_OPTS:--XX:MaxRAMPercentage=75 -XX:+UseSerialGC -Xss512k}"
+      MONOPOLY_BOT_DELAY_MS: "${MONOPOLY_BOT_DELAY_MS:-850}"
+      MONOPOLY_AUCTION_SECONDS: "${MONOPOLY_AUCTION_SECONDS:-20}"
+      MONOPOLY_TURN_SECONDS: "${MONOPOLY_TURN_SECONDS:-90}"
+      MONOPOLY_AWAY_TURN_SECONDS: "${MONOPOLY_AWAY_TURN_SECONDS:-15}"
+      MONOPOLY_ROOM_TTL_MINUTES: "${MONOPOLY_ROOM_TTL_MINUTES:-120}"
+      MONOPOLY_MAX_ROOMS: "${MONOPOLY_MAX_ROOMS:-200}"
+    # Same memory as Render's free plan, so you see the same behaviour locally.
+    mem_limit: 512m
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 40s
+      retries: 3

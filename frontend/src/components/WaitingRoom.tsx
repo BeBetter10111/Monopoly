@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../api';
 import { TOKEN_IMAGES, money } from '../boardMeta';
 import { clearSession, type Session } from '../session';
+import ChatPanel from './ChatPanel';
 import type { RoomView } from '../types';
 
 interface Props {
@@ -140,6 +141,9 @@ export default function WaitingRoom({ room, session, onUpdate }: Props) {
           </button>
         </div>
       </section>
+      <div className="waiting-chat">
+        <ChatPanel room={room} session={session} onUpdate={onUpdate} />
+      </div>
     </main>
   );
 }

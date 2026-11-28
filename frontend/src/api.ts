@@ -51,6 +51,13 @@ export const api = {
   startGame: (roomId: string, secret: string) =>
     request<RoomView>(`/api/rooms/${encodeURIComponent(roomId)}/start`, { method: 'POST' }, secret),
 
+  chat: (roomId: string, secret: string, text: string) =>
+    request<RoomView>(
+      `/api/rooms/${encodeURIComponent(roomId)}/chat`,
+      { method: 'POST', body: JSON.stringify({ text }) },
+      secret,
+    ),
+
   act: (roomId: string, secret: string, action: ActionRequest) =>
     request<RoomView>(
       `/api/rooms/${encodeURIComponent(roomId)}/actions`,

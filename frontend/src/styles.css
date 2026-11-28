@@ -520,7 +520,27 @@ input:focus {
 .waiting {
   padding: 24px 16px 48px;
   display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
   justify-content: center;
+  gap: 16px;
+}
+
+.waiting-card {
+  flex: 1 1 520px;
+}
+
+.waiting-chat {
+  flex: 0 1 340px;
+  min-width: 0;
+  width: 100%;
+}
+
+@media (max-width: 900px) {
+  .waiting-chat {
+    flex-basis: 100%;
+    max-width: 760px;
+  }
 }
 
 .waiting-card {
@@ -1752,4 +1772,104 @@ input:focus {
 
 .leave-btn {
   align-self: center;
+}
+
+/* ───────────── chat ───────────── */
+
+.chat-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.chat-panel .panel-title {
+  margin-bottom: 2px;
+}
+
+.chat-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 220px;
+  min-height: 80px;
+  overflow-y: auto;
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  font-size: 0.88rem;
+}
+
+.chat-list li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: var(--field);
+}
+
+.chat-list li.mine {
+  background: #f3ead2;
+}
+
+.chat-list .chat-empty {
+  display: block;
+  background: transparent;
+  color: var(--muted);
+  font-style: italic;
+}
+
+.chat-name {
+  font-weight: 700;
+  color: var(--pc);
+  white-space: nowrap;
+}
+
+.chat-text {
+  overflow-wrap: anywhere;
+}
+
+.chat-time {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.chat-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.chat-quick-btn {
+  min-width: 36px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--field);
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--text-dark);
+}
+
+.chat-quick-btn:hover:not(:disabled) {
+  background: #f1e7d3;
+}
+
+.chat-form {
+  display: flex;
+  gap: 6px;
+}
+
+.chat-form input {
+  min-height: 38px;
+  padding: 6px 10px;
+  border-width: 1px;
+}
+
+.chat-error {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--red);
 }

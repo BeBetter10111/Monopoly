@@ -14,6 +14,7 @@ import com.monopoly.model.player.Player;
 import com.monopoly.controller.TurnPhase;
 import com.monopoly.observer.GameEventType;
 import com.monopoly.observer.UIObserver;
+import com.monopoly.web.dto.ChatRequest;
 import com.monopoly.web.dto.CreateRoomRequest;
 import com.monopoly.web.dto.JoinResponse;
 import com.monopoly.web.dto.JoinRoomRequest;
@@ -174,6 +175,31 @@ public class RoomService {
         return view;
     }
 
+    // ═════════════════════════ chat ═════════════════════════
+
+    private static final long CHAT_MIN_INTERVAL_MS = 700;
+
+    /** Any seated player (also in the waiting room) can chat. Spectators cannot. */
+    public RoomView chat(String roomId, String secret, String rawText) {
+        GameRoom room = getRoom(roomId);
+        RoomView view;
+        synchronized (room) {
+            RoomSeat seat = requireSeat(room, secret);
+            String text = rawText == null ? "" : rawText.replaceAll("\\s+", " ").trim();
+            if (text.isEmpty()) throw new GameRuleException("Type a message first.");
+            if (text.length() > ChatRequest.MAX_LENGTH) text = text.substring(0, ChatRequest.MAX_LENGTH);
+            long now = System.currentTimeMillis();
+            if (now - room.getLastChatAt(seat.playerId()) < CHAT_MIN_INTERVAL_MS) {
+                throw new GameRuleException("Slow down a little!");
+            }
+            room.addChat(seat, text, now);
+            room.touch(); // new version for clients; the turn timer is not affected
+            view = ViewMapper.toView(room);
+        }
+        broadcast(room.getId(), view);
+        return view;
+    }
+
     // ═════════════════════════ game ═════════════════════════
 
     public RoomView act(String roomId, String secret, GameCommand command) {
@@ -222,7 +248,7 @@ public class RoomService {
             return;
         }
         long seconds = room.isAway(current.getId()) ? awayTurnSeconds : turnSeconds;
-        long token = room.getVersion();
+        long token = room.nextTurnTimerToken();
         room.setTurnTimer(token, Instant.now().plusSeconds(seconds));
         botExecutor.schedule(() -> autoPlayIdleTurn(room, token), seconds, TimeUnit.SECONDS);
     }

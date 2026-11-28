@@ -19,6 +19,7 @@ Browser (React)  ── REST: create/join/start/actions ──►  Spring Boot  
 - Empty seats are filled with **Aggressive** or **Conservative** bots (or play humans only).
 - **Easy / Hard** difficulty.
 - Live updates for everyone at the table (WebSocket). A page refresh reconnects you to your seat.
+- **Chat** in the waiting room and during the game, with quick reactions (👋 👍 😂 😱 🔥 GG).
 - Spectators can open any room link and watch.
 - Works on desktop and phones.
 
@@ -56,6 +57,7 @@ Browser (React)  ── REST: create/join/start/actions ──►  Spring Boot  
 ```
 pom.xml                         Maven build (Spring Boot)
 Dockerfile, render.yaml         Production image + Render blueprint
+docker-compose.yaml, .env.example  Run the production image locally
 src/main/java/com/monopoly/
 ├─ Main.java                    Spring Boot entry point
 ├─ controller/                  GAME ENGINE: GameController (turn state machine), TurnManager,
@@ -76,7 +78,7 @@ src/main/java/com/monopoly/
 ├─ room/                        GameRoom, RoomService (lobby, bots, broadcasting)
 └─ web/                         REST controller, WebSocket config, DTOs, error handling, SPA routing
 src/test/java/com/monopoly/     JUnit tests (engine, tiles, bank, player, auctions, trades, leaving, idle timer,
-                                REST API, 40 bot-only games)
+                                chat, REST API, 40 bot-only games)
 frontend/                       React app (Vite)
 └─ public/img/                  All board/token/dice images
 ```
@@ -119,7 +121,17 @@ npm run dev
 
 Open http://localhost:5173. To test multiplayer, open a second browser or a private window.
 
-**Option B: production build in Docker**
+**Option B: Docker Compose (same image as on Render)**
+
+```bash
+docker compose up --build
+```
+
+Open http://localhost:8080. Stop it with `docker compose down`.
+
+To change the port or game settings, copy `.env.example` to `.env` and edit it; Compose reads it automatically. The container gets 512 MB of memory, like Render's free plan.
+
+**Option C: plain Docker**
 
 ```bash
 docker build -t monopoly .
@@ -128,8 +140,6 @@ docker build -t monopoly .
 ```bash
 docker run -p 8080:8080 monopoly
 ```
-
-Open http://localhost:8080.
 
 **Tests**
 
@@ -168,6 +178,7 @@ All responses are JSON. Actions need the header `X-Player-Secret` (returned when
 | POST | `/api/rooms/{id}/join` | `{playerName, tokenIndex}` | → `{roomId, playerId, secret, room}` |
 | POST | `/api/rooms/{id}/leave` | | Host leaving closes the room |
 | POST | `/api/rooms/{id}/start` | | Host only; empty seats become bots |
+| POST | `/api/rooms/{id}/chat` | `{text}` (max 200 chars) | Seated players only; at most one message per 0.7 s. The last 50 messages are in every room snapshot (`chat`). |
 | POST | `/api/rooms/{id}/actions` | `{type, tileIndex?, targetPlayerId?, forward?, trapType?, amount?, trade?}` | `type`: `ROLL, BUY, DECLINE_BUY, CHOOSE_TILE, CHOOSE_PLAYER, PAY_BAIL, USE_JAIL_CARD, USE_SWAP_CARD, BUILD_HOUSE, SELL_HOUSE, MORTGAGE, REDEEM, PLACE_TRAP, BID, PROPOSE_TRADE, ACCEPT_TRADE, REJECT_TRADE, CANCEL_TRADE, END_TURN, DECLARE_BANKRUPTCY, RESIGN`. `BID` uses `amount` and may be sent off-turn; `PROPOSE_TRADE` uses `trade: {toPlayerId, giveTiles, giveCash, getTiles, getCash}`; `ACCEPT_/REJECT_TRADE` are sent by the receiver; `RESIGN` (leave the game) works any time. |
 | GET | `/health` | | `{status: "ok"}` |
 | WS | `/ws` (STOMP) | subscribe `/topic/rooms/{id}` | Full room snapshot after every change |

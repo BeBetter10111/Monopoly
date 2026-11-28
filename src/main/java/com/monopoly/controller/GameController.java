@@ -106,9 +106,10 @@ public class GameController {
 
         // Bids and answers to a trade offer may come from players whose turn it is not.
         ActionType type = command.type();
-        boolean offTurnAllowed = type == ActionType.BID || type == ActionType.ACCEPT_TRADE || type == ActionType.REJECT_TRADE;
+        boolean offTurnAllowed = type == ActionType.BID || type == ActionType.ACCEPT_TRADE
+                || type == ActionType.REJECT_TRADE || type == ActionType.RESIGN;
         if (!offTurnAllowed && player != getCurrentPlayer()) throw new GameRuleException("It is not your turn.");
-        if (phase == TurnPhase.AUCTION && type != ActionType.BID) {
+        if (phase == TurnPhase.AUCTION && type != ActionType.BID && type != ActionType.RESIGN) {
             throw new GameRuleException("Wait for the auction to finish.");
         }
 
@@ -134,6 +135,7 @@ public class GameController {
             case CANCEL_TRADE -> cancelTrade(player);
             case END_TURN -> endTurn(player);
             case DECLARE_BANKRUPTCY -> declareBankruptcy(player);
+            case RESIGN -> resign(player);
         }
     }
 
@@ -353,6 +355,12 @@ public class GameController {
             context.log(GameEventType.AUCTION_WON, null, "Nobody bid - " + tile.getName() + " stays with the bank.");
         }
         auction = null;
+        if (getCurrentPlayer().isBankrupt()) {
+            // The player whose turn it was left the game during the auction.
+            turnManager.advance();
+            beginTurn();
+            return;
+        }
         afterResolution(getCurrentPlayer());
     }
 
@@ -623,6 +631,26 @@ public class GameController {
     }
 
     // ═════════════════════════ bankruptcy / end ═════════════════════════
+
+    /** A player leaves a running game (any time, even off-turn). Their tiles go back to the bank. */
+    private void resign(Player player) {
+        boolean wasCurrent = player == getCurrentPlayer();
+        if (auction != null && auction.isParticipant(player.getId()) && !auction.hasBid(player.getId())) {
+            auction.placeBid(player.getId(), 0);
+        }
+        if (wasCurrent && phase != TurnPhase.AUCTION) context.clearPendingDecision();
+        bankrupt(player, "left the game");
+        if (checkGameOver()) return;
+
+        if (phase == TurnPhase.AUCTION) {
+            if (auction.isComplete()) closeAuction();
+            return;
+        }
+        if (wasCurrent) {
+            turnManager.advance();
+            beginTurn();
+        }
+    }
 
     private void declareBankruptcy(Player player) {
         if (player.getBalance() >= 0) throw new GameRuleException("You are not in debt.");

@@ -16,3 +16,6 @@ src/main/resources/static/
 *.iml
 .vscode/
 .DS_Store
+
+# Local docker compose settings
+.env

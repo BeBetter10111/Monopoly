@@ -2,6 +2,7 @@ package com.monopoly.web;
 
 import com.monopoly.room.RoomService;
 import com.monopoly.web.dto.ActionRequest;
+import com.monopoly.web.dto.ChatRequest;
 import com.monopoly.web.dto.CreateRoomRequest;
 import com.monopoly.web.dto.JoinResponse;
 import com.monopoly.web.dto.JoinRoomRequest;
@@ -58,6 +59,13 @@ public class RoomController {
     @PostMapping("/{roomId}/start")
     public RoomView start(@PathVariable String roomId, @RequestHeader(SECRET_HEADER) String secret) {
         return rooms.startGame(roomId, secret);
+    }
+
+    @PostMapping("/{roomId}/chat")
+    public RoomView chat(@PathVariable String roomId,
+                         @RequestHeader(SECRET_HEADER) String secret,
+                         @Valid @RequestBody ChatRequest request) {
+        return rooms.chat(roomId, secret, request.text());
     }
 
     @PostMapping("/{roomId}/actions")

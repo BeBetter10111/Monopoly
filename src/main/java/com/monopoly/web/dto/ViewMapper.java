@@ -42,7 +42,10 @@ public final class ViewMapper {
         GameView game = room.getGame() == null ? null : toView(room, room.getGame());
         return new RoomView(room.getId(), room.getName(), room.getDifficulty().name(), room.getStatus().name(),
                 room.getHumanSeats(), room.getBotMode().name(), cfg.initialCapital(), room.getHostPlayerId(),
-                room.getVersion(), seats, game);
+                room.getVersion(), seats, game,
+                room.getChat().stream()
+                        .map(c -> new RoomView.ChatView(c.seq(), c.playerId(), c.name(), c.text(), c.at()))
+                        .toList());
     }
 
     private static GameView toView(GameRoom room, GameController game) {
