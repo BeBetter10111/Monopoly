@@ -40,11 +40,12 @@ Browser (React)  ── REST: create/join/start/actions ──►  Spring Boot  
   - *Swap*: you and the victim trade places.
 - **Target cards (custom):** Chance cards let you send a player to jail, move them 3 forward or back, freeze them, downgrade one of their buildings, or swap places. In Hard mode the Swap card is kept and can be used from jail to send someone else in your place.
 - **Airplane cards:** fly to any tile.
+- **Auctions:** when a player does not buy the tile they land on, it is auctioned. Every active player places **one secret bid** within 20 seconds (no bid = pass). The highest bid wins; ties go to the player who comes first in turn order. All bids are shown in the log afterwards.
+- **Trading:** on your turn you can offer tiles and/or cash for another player's tiles and/or cash. They accept or reject at any time; the offer expires when your turn ends. Streets can only be traded when their colour group has no buildings. Bots accept when the deal is worth clearly more to them (they value tiles that complete a colour group much higher).
 - **Debt (custom):** an unpaid rent or tax puts you below $0. Sell buildings or mortgage before your grace turns run out, or you go bankrupt. You can also declare bankruptcy yourself.
 - **Mortgage (custom):** you get 50% of the price. Redeeming costs 55% and must happen within **3 of your turns**, otherwise the bank takes the tile back.
 - Bankrupt players' tiles go back to the bank. The last player standing wins.
 
-Not implemented (yet): auctions and trading between players.
 
 ---
 
@@ -56,7 +57,8 @@ Dockerfile, render.yaml         Production image + Render blueprint
 src/main/java/com/monopoly/
 ├─ Main.java                    Spring Boot entry point
 ├─ controller/                  GAME ENGINE: GameController (turn state machine), TurnManager,
-│                               GameConfig, GameCommand, PendingDecision, BotTurnHandler, HardModeService
+│                               GameConfig, GameCommand, PendingDecision, Auction, TradeOffer,
+│                               BotTurnHandler, HardModeService
 ├─ context/GameContext.java     What tiles/cards may touch: money, log, pending decisions
 ├─ model/
 │  ├─ board/                    Board, BoardFactory (the 40 tiles of BoardGame.png)
@@ -71,7 +73,7 @@ src/main/java/com/monopoly/
 ├─ interfaces/                  IPlayer, ICard, ITileAction, IAction, IBuyStrategy, ITurnHandler, IGameObserver
 ├─ room/                        GameRoom, RoomService (lobby, bots, broadcasting)
 └─ web/                         REST controller, WebSocket config, DTOs, error handling, SPA routing
-src/test/java/com/monopoly/     JUnit tests (engine, tiles, bank, player, REST API, 40 bot-only games)
+src/test/java/com/monopoly/     JUnit tests (engine, tiles, bank, player, auctions, trades, REST API, 40 bot-only games)
 frontend/                       React app (Vite)
 └─ public/img/                  All board/token/dice images
 ```
@@ -80,7 +82,7 @@ frontend/                       React app (Vite)
 
 | Pattern / principle | Where |
 |---|---|
-| **State machine** | `GameController` phases: `WAITING_ROLL → AWAITING_DECISION → POST_ROLL → GAME_OVER` |
+| **State machine** | `GameController` phases: `WAITING_ROLL → AWAITING_DECISION → (AUCTION) → POST_ROLL → GAME_OVER` |
 | **Strategy** | `IBuyStrategy` → `AggressiveBuyStrategy`, `ConservativeBuyStrategy` (injected into `AIPlayer`) |
 | **Command** | `IAction` → `BuyPropertyAction`, `BuildHouseAction`, `SellHouseAction`, `MortgageAction`, `RedeemAction`; `GameCommand` for player requests |
 | **Observer** | `IGameObserver` → `UIObserver` (game log); `GameContext.log()` notifies observers |
@@ -148,7 +150,7 @@ Notes:
 - On the **free plan** the service sleeps after ~15 min without traffic, so the first visit afterwards takes ~30-60 s.
 - Rooms live **in memory**: a redeploy or restart ends running games. Idle rooms are removed after 2 hours.
 - Keep **one instance** (rooms are not shared between instances).
-- Optional settings (Render → Environment): `MONOPOLY_BOT_DELAY_MS` (default 850), `MONOPOLY_ROOM_TTL_MINUTES` (120), `MONOPOLY_MAX_ROOMS` (200).
+- Optional settings (Render → Environment): `MONOPOLY_BOT_DELAY_MS` (default 850), `MONOPOLY_AUCTION_SECONDS` (20), `MONOPOLY_ROOM_TTL_MINUTES` (120), `MONOPOLY_MAX_ROOMS` (200).
 
 ---
 
@@ -163,7 +165,7 @@ All responses are JSON. Actions need the header `X-Player-Secret` (returned when
 | POST | `/api/rooms/{id}/join` | `{playerName, tokenIndex}` | → `{roomId, playerId, secret, room}` |
 | POST | `/api/rooms/{id}/leave` | | Host leaving closes the room |
 | POST | `/api/rooms/{id}/start` | | Host only; empty seats become bots |
-| POST | `/api/rooms/{id}/actions` | `{type, tileIndex?, targetPlayerId?, forward?, trapType?}` | `type`: `ROLL, BUY, DECLINE_BUY, CHOOSE_TILE, CHOOSE_PLAYER, PAY_BAIL, USE_JAIL_CARD, USE_SWAP_CARD, BUILD_HOUSE, SELL_HOUSE, MORTGAGE, REDEEM, PLACE_TRAP, END_TURN, DECLARE_BANKRUPTCY` |
+| POST | `/api/rooms/{id}/actions` | `{type, tileIndex?, targetPlayerId?, forward?, trapType?, amount?, trade?}` | `type`: `ROLL, BUY, DECLINE_BUY, CHOOSE_TILE, CHOOSE_PLAYER, PAY_BAIL, USE_JAIL_CARD, USE_SWAP_CARD, BUILD_HOUSE, SELL_HOUSE, MORTGAGE, REDEEM, PLACE_TRAP, BID, PROPOSE_TRADE, ACCEPT_TRADE, REJECT_TRADE, CANCEL_TRADE, END_TURN, DECLARE_BANKRUPTCY`. `BID` uses `amount` and may be sent off-turn; `PROPOSE_TRADE` uses `trade: {toPlayerId, giveTiles, giveCash, getTiles, getCash}`; `ACCEPT_/REJECT_TRADE` are sent by the receiver. |
 | GET | `/health` | | `{status: "ok"}` |
 | WS | `/ws` (STOMP) | subscribe `/topic/rooms/{id}` | Full room snapshot after every change |
 

@@ -1,6 +1,8 @@
 package com.monopoly.web.dto;
 
 import com.monopoly.context.GameContext;
+import com.monopoly.controller.Auction;
+import com.monopoly.controller.TradeOffer;
 import com.monopoly.controller.GameConfig;
 import com.monopoly.controller.GameController;
 import com.monopoly.controller.PendingDecision;
@@ -19,6 +21,8 @@ import com.monopoly.model.tile.Tile;
 import com.monopoly.model.tile.UtilityTile;
 import com.monopoly.room.GameRoom;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -68,10 +72,23 @@ public final class ViewMapper {
         GameView.RulesView rules = new GameView.RulesView(cfg.difficulty().name(), cfg.bailAmount(), cfg.maxJailTurns(),
                 cfg.trapCost(), cfg.debtGraceTurns(), cfg.maxTurns(), OwnableTile.MORTGAGE_TURN_LIMIT);
 
+        Auction a = game.getAuction();
+        GameView.AuctionView auction = null;
+        if (a != null) {
+            long msLeft = room.getAuctionDeadline() == null || room.getTimedAuctionId() != a.getId() ? 0
+                    : Math.max(0, Duration.between(Instant.now(), room.getAuctionDeadline()).toMillis());
+            auction = new GameView.AuctionView(a.getId(), a.getTileIndex(), a.getParticipants(),
+                    List.copyOf(a.getBids().keySet()), msLeft);
+        }
+
+        TradeOffer t = game.getOpenTrade();
+        GameView.TradeView trade = t == null ? null : new GameView.TradeView(t.id(), t.fromId(), t.toId(),
+                t.giveTiles(), t.giveCash(), t.getTiles(), t.getCash());
+
         Player winner = game.getWinner();
         return new GameView(game.getPhase().name(), game.getCurrentPlayer().getId(), game.canRollAgain(),
                 game.getLastRoll(), game.getTurnNumber(), winner == null ? null : winner.getId(),
-                pending, playerViews, tiles, log, rules);
+                pending, auction, trade, playerViews, tiles, log, rules);
     }
 
     private static GameView.TileView toView(Tile tile, GameContext ctx) {

@@ -1,12 +1,13 @@
 package com.monopoly.room;
 
 import com.monopoly.controller.ActionType;
+import com.monopoly.controller.Auction;
 import com.monopoly.controller.BotTurnHandler;
+import com.monopoly.controller.BotTurnHandler.BotMove;
 import com.monopoly.controller.GameCommand;
 import com.monopoly.controller.GameConfig;
 import com.monopoly.controller.GameController;
 import com.monopoly.controller.GameRuleException;
-import com.monopoly.interfaces.ITurnHandler;
 import com.monopoly.model.player.AIPlayer;
 import com.monopoly.model.player.HumanPlayer;
 import com.monopoly.model.player.Player;
@@ -30,6 +31,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
@@ -51,7 +53,7 @@ public class RoomService {
     private final Map<String, GameRoom> rooms = new ConcurrentHashMap<>();
     private final SecureRandom random = new SecureRandom();
     private final SimpMessagingTemplate messaging;
-    private final ITurnHandler botBrain = new BotTurnHandler();
+    private final BotTurnHandler botBrain = new BotTurnHandler();
     private final ScheduledExecutorService botExecutor = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "bot-runner");
         t.setDaemon(true);
@@ -59,15 +61,18 @@ public class RoomService {
     });
 
     private final long botDelayMs;
+    private final long auctionSeconds;
     private final long roomTtlMinutes;
     private final int maxRooms;
 
     public RoomService(SimpMessagingTemplate messaging,
                        @Value("${monopoly.bot-delay-ms:850}") long botDelayMs,
+                       @Value("${monopoly.auction-seconds:20}") long auctionSeconds,
                        @Value("${monopoly.room-ttl-minutes:120}") long roomTtlMinutes,
                        @Value("${monopoly.max-rooms:200}") int maxRooms) {
         this.messaging = messaging;
         this.botDelayMs = botDelayMs;
+        this.auctionSeconds = auctionSeconds;
         this.roomTtlMinutes = roomTtlMinutes;
         this.maxRooms = maxRooms;
     }
@@ -186,8 +191,37 @@ public class RoomService {
     }
 
     private void afterChange(GameRoom room) {
-        if (room.getGame() != null && room.getGame().isGameOver()) room.setStatus(RoomStatus.FINISHED);
+        GameController game = room.getGame();
+        if (game != null && game.isGameOver()) room.setStatus(RoomStatus.FINISHED);
+        if (game != null) startAuctionTimerIfNeeded(room, game);
         room.touch();
+    }
+
+    /** Players who do not bid in time are treated as passing, so one absent player cannot block the table. */
+    private void startAuctionTimerIfNeeded(GameRoom room, GameController game) {
+        Auction auction = game.getAuction();
+        if (auction == null || room.getTimedAuctionId() == auction.getId()) return;
+        long auctionId = auction.getId();
+        room.setAuctionTimer(auctionId, Instant.now().plusSeconds(auctionSeconds));
+        botExecutor.schedule(() -> closeAuctionOnTimeout(room, auctionId), auctionSeconds, TimeUnit.SECONDS);
+    }
+
+    private void closeAuctionOnTimeout(GameRoom room, long auctionId) {
+        RoomView view = null;
+        try {
+            synchronized (room) {
+                GameController game = room.getGame();
+                if (game != null && game.forceCloseAuction(auctionId)) {
+                    afterChange(room);
+                    view = ViewMapper.toView(room);
+                }
+            }
+            broadcast(room.getId(), view);
+        } catch (RuntimeException e) {
+            log.error("Closing auction failed in room {}", room.getId(), e);
+        } finally {
+            scheduleBotIfNeeded(room);
+        }
     }
 
     // ═════════════════════════ bots ═════════════════════════
@@ -196,10 +230,12 @@ public class RoomService {
         synchronized (room) {
             GameController game = room.getGame();
             if (game == null || game.isGameOver() || room.isBotStepScheduled()) return;
-            if (!game.getCurrentPlayer().isBot()) return;
+            Optional<BotMove> move = botBrain.nextBotMove(game);
+            if (move.isEmpty()) return;
             room.setBotStepScheduled(true);
             boolean humansLeft = game.getPlayers().stream().anyMatch(p -> !p.isBot() && !p.isBankrupt());
-            long delay = humansLeft ? botDelayMs : Math.min(150, botDelayMs);
+            boolean quickAnswer = move.get().bot() != game.getCurrentPlayer(); // bids and trade answers
+            long delay = !humansLeft ? Math.min(150, botDelayMs) : quickAnswer ? botDelayMs / 2 : botDelayMs;
             botExecutor.schedule(() -> runBotStep(room), delay, TimeUnit.MILLISECONDS);
         }
     }
@@ -211,13 +247,15 @@ public class RoomService {
                 room.setBotStepScheduled(false);
                 GameController game = room.getGame();
                 if (!rooms.containsKey(room.getId()) || game == null || game.isGameOver()) return;
-                Player bot = game.getCurrentPlayer();
-                if (!bot.isBot()) return;
+                Optional<BotMove> move = botBrain.nextBotMove(game);
+                if (move.isEmpty()) return;
+                Player bot = move.get().bot();
 
-                GameCommand command = botBrain.nextCommand(game, bot);
-                if (!tryHandle(game, bot, command)) {
+                if (!tryHandle(game, bot, move.get().command())) {
                     // Should not happen, but never let a bot freeze the table.
-                    boolean recovered = tryHandle(game, bot, GameCommand.of(ActionType.DECLINE_BUY))
+                    boolean recovered = tryHandle(game, bot, GameCommand.bid(0))
+                            || tryHandle(game, bot, GameCommand.of(ActionType.REJECT_TRADE))
+                            || tryHandle(game, bot, GameCommand.of(ActionType.DECLINE_BUY))
                             || tryHandle(game, bot, GameCommand.of(ActionType.ROLL))
                             || tryHandle(game, bot, GameCommand.of(ActionType.END_TURN))
                             || tryHandle(game, bot, GameCommand.of(ActionType.DECLARE_BANKRUPTCY));

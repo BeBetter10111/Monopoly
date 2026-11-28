@@ -26,6 +26,13 @@ public class AggressiveBuyStrategy implements IBuyStrategy {
         return player.getBalance() - tile.getHouseCost() >= MIN_BALANCE_AFTER_BUILD;
     }
 
+    /** Bids up to 90% of the price (110% if it adds to a colour group it already has). */
+    @Override
+    public int maxAuctionBid(OwnableTile tile, Player player) {
+        double factor = BidHelper.buildsTowardsGroup(tile, player) ? 1.1 : 0.9;
+        return BidHelper.cap(tile.getPrice() * factor, player.getBalance() - MIN_BALANCE_AFTER_BUY);
+    }
+
     @Override
     public String getName() {
         return "Aggressive";

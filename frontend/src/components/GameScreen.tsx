@@ -5,6 +5,8 @@ import PlayerList from './PlayerList';
 import LogPanel from './LogPanel';
 import TileDetails from './TileDetails';
 import GameOver from './GameOver';
+import TradeBanner from './TradeBanner';
+import TradeDialog from './TradeDialog';
 import { api, ApiError } from '../api';
 import type { Session } from '../session';
 import type { ActionRequest, GameView, RoomView } from '../types';
@@ -34,6 +36,7 @@ export default function GameScreen({ room, game, session, onUpdate }: Props) {
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [showGameOver, setShowGameOver] = useState(true);
+  const [tradeOpen, setTradeOpen] = useState(false);
 
   const me = game.players.find((p) => p.id === session?.playerId) ?? null;
   const myTurn = me !== null && me.id === game.currentPlayerId;
@@ -43,6 +46,7 @@ export default function GameScreen({ room, game, session, onUpdate }: Props) {
     (game.phase === 'WAITING_ROLL' ||
       game.phase === 'POST_ROLL' ||
       (game.phase === 'AWAITING_DECISION' && game.pending?.type === 'BUY'));
+  const canTrade = canManage && !game.trade && game.players.some((p) => p.id !== me?.id && !p.bankrupt);
 
   useEffect(() => {
     if (!toast) return;
@@ -73,7 +77,9 @@ export default function GameScreen({ room, game, session, onUpdate }: Props) {
     setSelectedTile((cur) => (cur === index ? null : index));
   }
 
-  const controls = <TurnControls game={game} me={me} busy={busy} act={act} />;
+  const controls = (
+    <TurnControls game={game} me={me} busy={busy} act={act} canTrade={canTrade} onTrade={() => setTradeOpen(true)} />
+  );
   const tile = selectedTile !== null ? game.tiles[selectedTile] : null;
 
   return (
@@ -87,6 +93,7 @@ export default function GameScreen({ room, game, session, onUpdate }: Props) {
 
       <aside className="sidebar">
         {!me && <p className="panel spectator">You are watching this game.</p>}
+        <TradeBanner game={game} me={me} busy={busy} act={act} />
         {tile && (
           <TileDetails
             tile={tile}
@@ -106,6 +113,9 @@ export default function GameScreen({ room, game, session, onUpdate }: Props) {
         <div className="toast" role="alert">
           {toast}
         </div>
+      )}
+      {tradeOpen && me && canTrade && (
+        <TradeDialog game={game} me={me} busy={busy} act={act} onClose={() => setTradeOpen(false)} />
       )}
       {game.phase === 'GAME_OVER' && showGameOver && <GameOver game={game} onClose={() => setShowGameOver(false)} />}
     </main>

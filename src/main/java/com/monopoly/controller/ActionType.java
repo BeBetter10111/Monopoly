@@ -14,6 +14,11 @@ public enum ActionType {
     MORTGAGE,
     REDEEM,
     PLACE_TRAP,
+    BID,
+    PROPOSE_TRADE,
+    ACCEPT_TRADE,
+    REJECT_TRADE,
+    CANCEL_TRADE,
     END_TURN,
     DECLARE_BANKRUPTCY
 }

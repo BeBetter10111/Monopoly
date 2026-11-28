@@ -13,6 +13,8 @@ public record GameView(String phase,
                        int turnNumber,
                        String winnerId,
                        PendingView pending,
+                       AuctionView auction,
+                       TradeView trade,
                        List<PlayerView> players,
                        List<TileView> tiles,
                        List<EventView> log,
@@ -35,6 +37,15 @@ public record GameView(String phase,
 
     public record PendingView(String type, String playerId, Integer tileIndex, int price, String message,
                               String cardEffect) {
+    }
+
+    /** Bids stay secret until the auction closes: only who has already bid is shown. */
+    public record AuctionView(long id, int tileIndex, List<String> participantIds, List<String> biddersDone,
+                              long msLeft) {
+    }
+
+    public record TradeView(long id, String fromId, String toId, List<Integer> giveTiles, int giveCash,
+                            List<Integer> getTiles, int getCash) {
     }
 
     public record EventView(long seq, String type, String playerId, String message) {

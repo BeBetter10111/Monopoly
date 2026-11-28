@@ -10,5 +10,8 @@ import com.monopoly.model.tile.PropertyTile;
 public interface IBuyStrategy {
     boolean shouldBuy(OwnableTile tile, Player player);
     boolean shouldBuildHouse(PropertyTile tile, Player player);
+
+    /** Highest sealed bid this bot would place in an auction for {@code tile} (0 = pass). */
+    int maxAuctionBid(OwnableTile tile, Player player);
     String getName();
 }

@@ -1,5 +1,6 @@
 import { useState, type CSSProperties } from 'react';
 import DiceView from './DiceView';
+import AuctionPanel from './AuctionPanel';
 import { PLAYER_COLORS, TOKEN_IMAGES, money } from '../boardMeta';
 import type { ActionRequest, GameView, PlayerView } from '../types';
 
@@ -8,6 +9,8 @@ interface Props {
   me: PlayerView | null;
   busy: boolean;
   act: (action: ActionRequest) => void;
+  canTrade: boolean;
+  onTrade: () => void;
 }
 
 const EFFECT_TEXT: Record<string, string> = {
@@ -18,7 +21,7 @@ const EFFECT_TEXT: Record<string, string> = {
 };
 
 /** The panel in the middle of the board: dice, whose turn it is, and the buttons for the current step. */
-export default function TurnControls({ game, me, busy, act }: Props) {
+export default function TurnControls({ game, me, busy, act, canTrade, onTrade }: Props) {
   const [swapPicking, setSwapPicking] = useState(false);
   const current = game.players.find((p) => p.id === game.currentPlayerId)!;
   const myTurn = me !== null && me.id === current.id && game.phase !== 'GAME_OVER';
@@ -48,11 +51,13 @@ export default function TurnControls({ game, me, busy, act }: Props) {
         </div>
       )}
 
-      {!myTurn && game.phase !== 'GAME_OVER' && (
+      {game.phase === 'AUCTION' && game.auction && <AuctionPanel game={game} me={me} busy={busy} act={act} />}
+
+      {!myTurn && game.phase !== 'GAME_OVER' && game.phase !== 'AUCTION' && (
         <p className="waiting-text">{current.bot ? `${current.name} is thinking...` : `Waiting for ${current.name}...`}</p>
       )}
 
-      {myTurn && me && (
+      {myTurn && me && game.phase !== 'AUCTION' && (
         <div className="controls">
           {game.phase === 'WAITING_ROLL' && !me.inJail && (
             <button className="btn btn-primary btn-lg" type="button" disabled={busy} onClick={() => act({ type: 'ROLL' })}>
@@ -210,6 +215,12 @@ export default function TurnControls({ game, me, busy, act }: Props) {
               </div>
               <small className="hint">Click your tiles to build, mortgage or hide a trap.</small>
             </>
+          )}
+
+          {canTrade && !swapPicking && (game.phase === 'POST_ROLL' || (game.phase === 'WAITING_ROLL' && !me.inJail)) && (
+            <button className="btn btn-sm" type="button" disabled={busy} onClick={onTrade}>
+              Propose a trade
+            </button>
           )}
 
           {me.balance < 0 && game.phase !== 'AWAITING_DECISION' && (

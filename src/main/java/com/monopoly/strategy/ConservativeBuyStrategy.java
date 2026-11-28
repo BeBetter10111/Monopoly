@@ -77,6 +77,13 @@ public class ConservativeBuyStrategy implements IBuyStrategy {
         return player.getBalance() - tile.getHouseCost() >= SAFETY_BUFFER;
     }
 
+    /** Only bargains: up to 60% of the price (90% if it adds to a colour group), always keeping the buffer. */
+    @Override
+    public int maxAuctionBid(OwnableTile tile, Player player) {
+        double factor = BidHelper.buildsTowardsGroup(tile, player) ? 0.9 : 0.6;
+        return BidHelper.cap(tile.getPrice() * factor, player.getBalance() - SAFETY_BUFFER);
+    }
+
     @Override
     public String getName() {
         return "Conservative";

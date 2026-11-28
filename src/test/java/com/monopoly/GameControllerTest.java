@@ -44,6 +44,14 @@ class GameControllerTest {
         game.handle(p.getId(), GameCommand.of(type));
     }
 
+    /** Declines a purchase and lets everybody pass in the following auction. */
+    static void declineAndPass(GameController g, String playerId) {
+        g.handle(playerId, GameCommand.of(ActionType.DECLINE_BUY));
+        if (g.getPhase() == TurnPhase.AUCTION) {
+            for (String id : g.getAuction().getParticipants()) g.handle(id, GameCommand.bid(0));
+        }
+    }
+
     @Test
     void rollMovesAndOffersPurchase() {
         dice.queue(2, 4); // 6 → Bangkok
@@ -93,7 +101,7 @@ class GameControllerTest {
         g.start();
         for (int i = 0; i < 3; i++) {
             g.handle("c", GameCommand.of(ActionType.ROLL));
-            if (g.getPhase() == TurnPhase.AWAITING_DECISION) g.handle("c", GameCommand.of(ActionType.DECLINE_BUY));
+            if (g.getPhase() == TurnPhase.AWAITING_DECISION) declineAndPass(g, "c");
             if (cat.isInJail()) break;
         }
         assertTrue(cat.isInJail());
@@ -118,7 +126,7 @@ class GameControllerTest {
         // Bob's turn
         dice.queue(2, 3);
         act(bob, ActionType.ROLL);
-        if (game.getPhase() == TurnPhase.AWAITING_DECISION) act(bob, ActionType.DECLINE_BUY);
+        if (game.getPhase() == TurnPhase.AWAITING_DECISION) declineAndPass(game, "b");
         act(bob, ActionType.END_TURN);
 
         dice.queue(1, 2);
@@ -126,7 +134,7 @@ class GameControllerTest {
         act(ann, ActionType.END_TURN);
         dice.queue(2, 3);
         act(bob, ActionType.ROLL);
-        if (game.getPhase() == TurnPhase.AWAITING_DECISION) act(bob, ActionType.DECLINE_BUY);
+        if (game.getPhase() == TurnPhase.AWAITING_DECISION) declineAndPass(game, "b");
         act(bob, ActionType.END_TURN);
 
         dice.queue(1, 3); // third failure → pays bail and moves 4 from jail (10 → 14)
@@ -178,9 +186,8 @@ class GameControllerTest {
 
             int steps = 0;
             while (!g.isGameOver()) {
-                Player current = g.getCurrentPlayer();
-                GameCommand cmd = brain.nextCommand(g, current);
-                g.handle(current.getId(), cmd);
+                BotTurnHandler.BotMove move = brain.nextBotMove(g).orElseThrow();
+                g.handle(move.bot().getId(), move.command());
                 assertTrue(++steps < 200_000, "game " + seed + " did not finish");
             }
             assertNotNull(g.getWinner(), "game " + seed + " has no winner");

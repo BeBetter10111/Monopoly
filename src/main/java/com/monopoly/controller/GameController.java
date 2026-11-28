@@ -23,9 +23,12 @@ import com.monopoly.model.trap.TrapType;
 import com.monopoly.model.GameDifficulty;
 import com.monopoly.observer.GameEventType;
 
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
+import java.util.stream.Collectors;
 
 /**
  * The game engine: a turn state machine.
@@ -34,7 +37,8 @@ import java.util.Random;
  * WAITING_ROLL ──ROLL──► move, trap, tile.onLand()
  *      ▲                    │
  *      │        pending?  ──┴── yes ─► AWAITING_DECISION ──BUY/DECLINE/CHOOSE_*──┐
- *      │                    no                                                    │
+ *      │                    no                       DECLINE_BUY → AUCTION ──BID──┤
+ *      │                    │                                                    │
  *      │                    ▼                                                     │
  *      │               POST_ROLL ◄─────────────────────────────────────────────────┘
  *      │      (build / sell / mortgage / redeem / trap, ROLL again on doubles)
@@ -58,6 +62,9 @@ public class GameController {
     private int actionsThisTurn;
     private Player winner;
     private boolean started;
+    private Auction auction;
+    private TradeOffer openTrade;
+    private long nextId = 1;
 
     public GameController(GameConfig config, List<Player> players) {
         this(config, players, new Dice(), new Random());
@@ -95,7 +102,15 @@ public class GameController {
 
         Player player = context.findPlayer(playerId)
                 .orElseThrow(() -> new GameRuleException("Unknown player."));
-        if (player != getCurrentPlayer()) throw new GameRuleException("It is not your turn.");
+        if (player.isBankrupt()) throw new GameRuleException("You are out of the game.");
+
+        // Bids and answers to a trade offer may come from players whose turn it is not.
+        ActionType type = command.type();
+        boolean offTurnAllowed = type == ActionType.BID || type == ActionType.ACCEPT_TRADE || type == ActionType.REJECT_TRADE;
+        if (!offTurnAllowed && player != getCurrentPlayer()) throw new GameRuleException("It is not your turn.");
+        if (phase == TurnPhase.AUCTION && type != ActionType.BID) {
+            throw new GameRuleException("Wait for the auction to finish.");
+        }
 
         actionsThisTurn++;
         switch (command.type()) {
@@ -112,6 +127,11 @@ public class GameController {
             case MORTGAGE -> manage(player, command.tileIndex(), command.type());
             case REDEEM -> manage(player, command.tileIndex(), command.type());
             case PLACE_TRAP -> placeTrap(player, command.tileIndex(), command.trapType());
+            case BID -> bid(player, command.amount());
+            case PROPOSE_TRADE -> proposeTrade(player, command.trade());
+            case ACCEPT_TRADE -> acceptTrade(player);
+            case REJECT_TRADE -> rejectTrade(player);
+            case CANCEL_TRADE -> cancelTrade(player);
             case END_TURN -> endTurn(player);
             case DECLARE_BANKRUPTCY -> declareBankruptcy(player);
         }
@@ -224,6 +244,7 @@ public class GameController {
     }
 
     private void finishTurn(Player player) {
+        dropTradeIfInvolves(player, "expired at the end of the turn");
         // Custom rule: mortgages must be redeemed within MORTGAGE_TURN_LIMIT of the owner's turns.
         for (OwnableTile tile : List.copyOf(player.getOwnedTiles())) {
             if (tile.tickMortgage()) {
@@ -266,7 +287,205 @@ public class GameController {
         Tile tile = context.getBoard().getTile(pending.tileIndex());
         context.log(GameEventType.PROPERTY_DECLINED, player, player.getName() + " does not buy " + tile.getName() + ".");
         context.clearPendingDecision();
-        afterResolution(player);
+        startAuction(pending.tileIndex());
+    }
+
+    // ═════════════════════════ auction ═════════════════════════
+
+    private void startAuction(int tileIndex) {
+        List<String> bidders = playersInTurnOrder().stream().map(Player::getId).toList();
+        auction = new Auction(nextId++, tileIndex, bidders);
+        phase = TurnPhase.AUCTION;
+        context.log(GameEventType.AUCTION_STARTED, getCurrentPlayer(), context.getBoard().getTile(tileIndex).getName()
+                + " goes to auction! Everyone places one secret bid.");
+    }
+
+    private void bid(Player player, Integer amount) {
+        if (phase != TurnPhase.AUCTION || auction == null) throw new GameRuleException("There is no auction right now.");
+        if (!auction.isParticipant(player.getId())) throw new GameRuleException("You are not in this auction.");
+        if (auction.hasBid(player.getId())) throw new GameRuleException("You already placed your bid.");
+        int value = amount == null ? 0 : amount;
+        if (value < 0) throw new GameRuleException("A bid cannot be negative.");
+        if (value > 0 && value > player.getBalance()) throw new GameRuleException("You only have $" + Math.max(0, player.getBalance()) + ".");
+
+        auction.placeBid(player.getId(), value);
+        context.log(GameEventType.AUCTION_BID, player, value == 0
+                ? player.getName() + " passes."
+                : player.getName() + " places a secret bid.");
+        if (auction.isComplete()) closeAuction();
+    }
+
+    /**
+     * Ends the auction when time is up: everybody who has not bid is treated as passing.
+     *
+     * @return true if an auction was closed
+     */
+    public synchronized boolean forceCloseAuction(long auctionId) {
+        if (phase != TurnPhase.AUCTION || auction == null || auction.getId() != auctionId) return false;
+        for (String id : auction.getParticipants()) {
+            if (!auction.hasBid(id)) auction.removeParticipantBid(id);
+        }
+        context.log(GameEventType.INFO, null, "Time is up for the auction.");
+        closeAuction();
+        return true;
+    }
+
+    private void closeAuction() {
+        OwnableTile tile = (OwnableTile) context.getBoard().getTile(auction.getTileIndex());
+        List<String> order = new ArrayList<>(auction.getParticipants());
+        order.sort(Comparator.comparingInt((String id) -> auction.getBids().getOrDefault(id, 0)).reversed());
+
+        boolean sold = false;
+        for (String id : order) {
+            int amount = auction.getBids().getOrDefault(id, 0);
+            if (amount <= 0) break;
+            Player bidder = context.findPlayer(id).orElse(null);
+            if (bidder == null || bidder.isBankrupt() || !bidder.spend(amount)) continue;
+            tile.setOwner(bidder);
+            bidder.addOwnedTile(tile);
+            context.getBank().collect(bidder, amount, "auction " + tile.getName());
+            context.log(GameEventType.AUCTION_WON, bidder, bidder.getName() + " wins the auction for "
+                    + tile.getName() + " with $" + amount + "." + describeBids());
+            sold = true;
+            break;
+        }
+        if (!sold) {
+            context.log(GameEventType.AUCTION_WON, null, "Nobody bid - " + tile.getName() + " stays with the bank.");
+        }
+        auction = null;
+        afterResolution(getCurrentPlayer());
+    }
+
+    private String describeBids() {
+        String bids = auction.getParticipants().stream()
+                .map(id -> context.findPlayer(id).map(Player::getName).orElse("?") + " $" + auction.getBids().getOrDefault(id, 0))
+                .collect(Collectors.joining(", "));
+        return " (Bids: " + bids + ")";
+    }
+
+    /** Active players, starting with the current one. */
+    private List<Player> playersInTurnOrder() {
+        List<Player> all = turnManager.getPlayers();
+        int start = all.indexOf(getCurrentPlayer());
+        List<Player> ordered = new ArrayList<>();
+        for (int i = 0; i < all.size(); i++) {
+            Player p = all.get((start + i) % all.size());
+            if (!p.isBankrupt()) ordered.add(p);
+        }
+        return ordered;
+    }
+
+    // ═════════════════════════ trading ═════════════════════════
+
+    private void proposeTrade(Player player, TradeRequest request) {
+        requireManagementAllowed();
+        if (request == null) throw new GameRuleException("Describe the trade.");
+        if (openTrade != null) throw new GameRuleException("Wait for the current trade offer to be answered.");
+        Player target = context.findPlayer(request.toPlayerId() == null ? "" : request.toPlayerId())
+                .filter(p -> p != player && !p.isBankrupt())
+                .orElseThrow(() -> new GameRuleException("Pick another player who is still in the game."));
+
+        int giveCash = request.giveCash() == null ? 0 : request.giveCash();
+        int getCash = request.getCash() == null ? 0 : request.getCash();
+        List<Integer> give = request.giveTiles() == null ? List.of() : request.giveTiles();
+        List<Integer> get = request.getTiles() == null ? List.of() : request.getTiles();
+        if (giveCash < 0 || getCash < 0) throw new GameRuleException("Cash amounts cannot be negative.");
+        if (give.isEmpty() && get.isEmpty()) throw new GameRuleException("A trade must include at least one tile.");
+        if (giveCash > player.getBalance()) throw new GameRuleException("You only have $" + Math.max(0, player.getBalance()) + ".");
+        validateTradeTiles(player, give);
+        validateTradeTiles(target, get);
+
+        openTrade = new TradeOffer(nextId++, player.getId(), target.getId(), give, giveCash, get, getCash);
+        context.log(GameEventType.TRADE_PROPOSED, player, player.getName() + " offers " + target.getName() + ": "
+                + describe(give, giveCash) + " for " + describe(get, getCash) + ".");
+    }
+
+    private void acceptTrade(Player player) {
+        TradeOffer offer = openTrade;
+        if (offer == null || !offer.toId().equals(player.getId())) throw new GameRuleException("There is no trade offer for you.");
+        Player from = context.findPlayer(offer.fromId()).orElseThrow();
+
+        String problem = null;
+        try {
+            validateTradeTiles(from, offer.giveTiles());
+            validateTradeTiles(player, offer.getTiles());
+        } catch (GameRuleException e) {
+            problem = e.getMessage();
+        }
+        if (problem == null && from.getBalance() < offer.giveCash()) problem = from.getName() + " can no longer pay $" + offer.giveCash() + ".";
+        if (problem == null && player.getBalance() < offer.getCash()) problem = "You cannot pay $" + offer.getCash() + ".";
+        openTrade = null;
+        if (problem != null) {
+            // The offer is dropped (not an error) so everybody sees the updated state.
+            context.log(GameEventType.TRADE_CANCELLED, from, "Trade cancelled: " + problem);
+            return;
+        }
+
+        from.spend(offer.giveCash());
+        player.receive(offer.giveCash());
+        player.spend(offer.getCash());
+        from.receive(offer.getCash());
+        moveTiles(offer.giveTiles(), from, player);
+        moveTiles(offer.getTiles(), player, from);
+        context.getBank().record(from.getName(), player.getName(), offer.giveCash(), "trade");
+        context.log(GameEventType.TRADE_ACCEPTED, player, player.getName() + " accepts the trade with " + from.getName() + ".");
+    }
+
+    private void rejectTrade(Player player) {
+        if (openTrade == null || !openTrade.toId().equals(player.getId())) throw new GameRuleException("There is no trade offer for you.");
+        openTrade = null;
+        context.log(GameEventType.TRADE_REJECTED, player, player.getName() + " rejects the trade.");
+    }
+
+    private void cancelTrade(Player player) {
+        if (openTrade == null || !openTrade.fromId().equals(player.getId())) throw new GameRuleException("You have no open trade offer.");
+        openTrade = null;
+        context.log(GameEventType.TRADE_CANCELLED, player, player.getName() + " withdraws the trade offer.");
+    }
+
+    /** Tiles must belong to {@code owner}, and streets cannot have buildings anywhere in their colour group. */
+    private void validateTradeTiles(Player owner, List<Integer> tiles) {
+        if (new HashSet<>(tiles).size() != tiles.size()) throw new GameRuleException("A tile is listed twice.");
+        for (Integer index : tiles) {
+            if (index == null || index < 0 || index >= context.getBoard().getSize()) throw new GameRuleException("Unknown tile.");
+            Tile tile = context.getBoard().getTile(index);
+            if (!(tile instanceof OwnableTile ownable) || ownable.getOwner() != owner) {
+                throw new GameRuleException(owner.getName() + " does not own " + tile.getName() + ".");
+            }
+            if (tile instanceof PropertyTile street && groupHasBuildings(street)) {
+                throw new GameRuleException("Sell the buildings in the " + street.getColorGroup() + " group before trading " + tile.getName() + ".");
+            }
+        }
+    }
+
+    private boolean groupHasBuildings(PropertyTile street) {
+        return context.getBoard().getTiles().stream()
+                .filter(t -> t instanceof PropertyTile p && p.getColorGroup().equals(street.getColorGroup()))
+                .anyMatch(t -> ((PropertyTile) t).getHouses() > 0);
+    }
+
+    private void moveTiles(List<Integer> tiles, Player from, Player to) {
+        for (int index : tiles) {
+            OwnableTile tile = (OwnableTile) context.getBoard().getTile(index);
+            from.removeOwnedTile(tile);
+            tile.setOwner(to);
+            to.addOwnedTile(tile);
+            if (tile.getTrap() != null && tile.getTrap().getOwner() == from) tile.removeTrap();
+        }
+    }
+
+    private String describe(List<Integer> tiles, int cash) {
+        List<String> parts = new ArrayList<>();
+        tiles.forEach(i -> parts.add(context.getBoard().getTile(i).getName()));
+        if (cash > 0) parts.add("$" + cash);
+        return parts.isEmpty() ? "nothing" : String.join(" + ", parts);
+    }
+
+    private void dropTradeIfInvolves(Player player, String reason) {
+        if (openTrade != null && (openTrade.fromId().equals(player.getId()) || openTrade.toId().equals(player.getId()))) {
+            openTrade = null;
+            context.log(GameEventType.TRADE_CANCELLED, player, "Trade offer " + reason + ".");
+        }
     }
 
     private void chooseTile(Player player, Integer tileIndex) {
@@ -415,6 +634,7 @@ public class GameController {
     }
 
     private void bankrupt(Player player, String reason) {
+        dropTradeIfInvolves(player, "cancelled");
         for (OwnableTile tile : List.copyOf(player.getOwnedTiles())) {
             tile.releaseToBank();
         }
@@ -479,6 +699,10 @@ public class GameController {
     public synchronized int getActionsThisTurn() { return actionsThisTurn; }
 
     public synchronized PendingDecision getPendingDecision() { return context.getPendingDecision(); }
+
+    public synchronized Auction getAuction() { return auction; }
+
+    public synchronized TradeOffer getOpenTrade() { return openTrade; }
 
     public boolean isGameOver() { return getPhase() == TurnPhase.GAME_OVER; }
 

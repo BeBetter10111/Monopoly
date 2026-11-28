@@ -33,6 +33,8 @@ public class GameRoom {
     private Instant lastActivity = Instant.now();
     private long version;
     private boolean botStepScheduled;
+    private long timedAuctionId;
+    private Instant auctionDeadline;
 
     public GameRoom(String id, String name, GameDifficulty difficulty, int humanSeats, BotMode botMode) {
         this.id = id;
@@ -91,6 +93,14 @@ public class GameRoom {
     public long getVersion() { return version; }
     public boolean isBotStepScheduled() { return botStepScheduled; }
     public void setBotStepScheduled(boolean botStepScheduled) { this.botStepScheduled = botStepScheduled; }
+
+    public long getTimedAuctionId() { return timedAuctionId; }
+    public Instant getAuctionDeadline() { return auctionDeadline; }
+
+    public void setAuctionTimer(long auctionId, Instant deadline) {
+        this.timedAuctionId = auctionId;
+        this.auctionDeadline = deadline;
+    }
 
     public void attachGame(GameController game, UIObserver log) {
         this.game = game;
