@@ -1,4 +1,4 @@
-import type { TileView } from './types';
+import type { GameView, TileView } from './types';
 
 export const TOKEN_IMAGES = [1, 2, 3, 4, 5].map((n) => `/img/token/token${n}.png`);
 export const TOKEN_NAMES = ['Car', 'Top hat', 'Dog', 'Anchor', 'Shoe'];
@@ -59,3 +59,12 @@ export const TRAP_INFO: Record<string, { label: string; text: string }> = {
 };
 
 export const money = (n: number) => (n < 0 ? `-$${Math.abs(n).toLocaleString()}` : `$${n.toLocaleString()}`);
+
+/** Tiles a player may put in a trade: owned, and no buildings anywhere in a street's colour group. */
+export function tradableTiles(game: GameView, playerId: string): TileView[] {
+  return game.tiles.filter((t) => {
+    if (t.ownerId !== playerId) return false;
+    if (t.type !== 'PROPERTY') return true;
+    return !game.tiles.some((o) => o.colorGroup === t.colorGroup && o.houses > 0);
+  });
+}

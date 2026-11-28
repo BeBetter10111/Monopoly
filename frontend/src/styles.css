@@ -1515,3 +1515,241 @@ input:focus {
     transition: none !important;
   }
 }
+
+/* ───────────── auction ───────────── */
+
+.auction {
+  width: 100%;
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 2px solid var(--btn);
+  text-align: left;
+}
+
+.auction-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.pill {
+  font-family: var(--font-pixel);
+  font-size: 0.85rem;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--btn-selected);
+  color: #fff;
+}
+
+.countdown {
+  font-family: var(--font-pixel);
+  font-size: 1.2rem;
+  color: var(--text-dark);
+}
+
+.countdown.urgent {
+  color: var(--red);
+}
+
+.auction-tile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.auction-tile img {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+}
+
+.auction-tile strong,
+.auction-tile small {
+  display: block;
+}
+
+.bidders {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.bidders li {
+  display: grid;
+  grid-template-columns: 24px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 8px;
+  border-left: 4px solid var(--pc);
+  background: var(--field);
+  border-radius: 0 8px 8px 0;
+  font-size: 0.9rem;
+}
+
+.bidders img {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+}
+
+.bid-done {
+  color: var(--green);
+  font-weight: 600;
+  font-size: 0.8rem;
+}
+
+.bid-wait {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.bid-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.bid-input {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1 1 120px;
+  font-weight: 700;
+  color: var(--text-dark);
+}
+
+.bid-input input {
+  min-height: 40px;
+}
+
+/* ───────────── trading ───────────── */
+
+.trade-banner.for-me {
+  border: 2px solid var(--btn-selected);
+  background: #fff8e6;
+}
+
+.trade-dialog {
+  width: 100%;
+  max-width: 640px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  display: grid;
+  gap: 12px;
+}
+
+.trade-targets button {
+  border-left: 5px solid var(--pc);
+}
+
+.trade-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.trade-columns h3 {
+  margin: 0 0 6px;
+  font-size: 0.95rem;
+  color: var(--text-dark);
+}
+
+.trade-tiles {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.trade-tiles label {
+  display: grid;
+  grid-template-columns: auto 10px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--field);
+  cursor: pointer;
+}
+
+.trade-tiles input {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 0;
+}
+
+.trade-tiles .swatch {
+  width: 10px;
+  height: 18px;
+}
+
+.trade-tile-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cash-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  color: var(--text-dark);
+}
+
+.cash-field span {
+  white-space: nowrap;
+}
+
+.cash-field input {
+  min-height: 38px;
+}
+
+@media (max-width: 560px) {
+  .trade-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ───────────── turn timer / away ───────────── */
+
+.turn-head .turn-timer {
+  margin-left: 6px;
+}
+
+.turn-timer {
+  font-family: var(--font-pixel);
+  font-size: 0.85rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--field);
+  border: 1px solid var(--line);
+  color: var(--text-dark);
+  white-space: nowrap;
+}
+
+.turn-timer.urgent {
+  background: #fde4e0;
+  border-color: #f0b4ad;
+  color: var(--red);
+}
+
+.badge.away {
+  background: #ececec;
+  color: #666;
+}
+
+.leave-btn {
+  align-self: center;
+}

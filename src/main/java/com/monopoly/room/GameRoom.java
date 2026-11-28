@@ -7,6 +7,10 @@ import com.monopoly.observer.UIObserver;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.List;
 import java.util.Optional;
 
@@ -18,6 +22,7 @@ public class GameRoom {
 
     public static final int MAX_PLAYERS = 4;
     public static final int TOKEN_COUNT = 5;
+    public static final int AWAY_AFTER_IDLE_TURNS = 2;
 
     private final String id;
     private final String name;
@@ -33,6 +38,9 @@ public class GameRoom {
     private Instant lastActivity = Instant.now();
     private long version;
     private boolean botStepScheduled;
+    private long turnTimerToken;
+    private Instant turnDeadline;
+    private final Map<String, Integer> idleTurns = new HashMap<>();
     private long timedAuctionId;
     private Instant auctionDeadline;
 
@@ -93,6 +101,35 @@ public class GameRoom {
     public long getVersion() { return version; }
     public boolean isBotStepScheduled() { return botStepScheduled; }
     public void setBotStepScheduled(boolean botStepScheduled) { this.botStepScheduled = botStepScheduled; }
+
+    public long getTurnTimerToken() { return turnTimerToken; }
+    public Instant getTurnDeadline() { return turnDeadline; }
+
+    public void setTurnTimer(long token, Instant deadline) {
+        this.turnTimerToken = token;
+        this.turnDeadline = deadline;
+    }
+
+    /** Counts an auto-played turn. @return true if the player has just become "away" */
+    public boolean recordIdleTurn(String playerId) {
+        int count = idleTurns.merge(playerId, 1, Integer::sum);
+        return count == AWAY_AFTER_IDLE_TURNS;
+    }
+
+    public void markActive(String playerId) {
+        idleTurns.remove(playerId);
+    }
+
+    public boolean isAway(String playerId) {
+        return idleTurns.getOrDefault(playerId, 0) >= AWAY_AFTER_IDLE_TURNS;
+    }
+
+    public Set<String> getAwayPlayerIds() {
+        return idleTurns.entrySet().stream()
+                .filter(e -> e.getValue() >= AWAY_AFTER_IDLE_TURNS)
+                .map(Map.Entry::getKey)
+                .collect(Collectors.toSet());
+    }
 
     public long getTimedAuctionId() { return timedAuctionId; }
     public Instant getAuctionDeadline() { return auctionDeadline; }

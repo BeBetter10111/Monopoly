@@ -45,6 +45,8 @@ Browser (React)  ── REST: create/join/start/actions ──►  Spring Boot  
 - **Debt (custom):** an unpaid rent or tax puts you below $0. Sell buildings or mortgage before your grace turns run out, or you go bankrupt. You can also declare bankruptcy yourself.
 - **Mortgage (custom):** you get 50% of the price. Redeeming costs 55% and must happen within **3 of your turns**, otherwise the bank takes the tile back.
 - Bankrupt players' tiles go back to the bank. The last player standing wins.
+- **Turn timer:** each human has **90 s** per turn step. When time runs out the server plays the rest of the turn for them, carefully (it buys like a Conservative bot). After 2 idle turns in a row the player is marked **Away** and only gets 15 s, until they act again. Bots never block the table.
+- **Leave game:** a player can leave a running game at any time. They are counted as bankrupt (tiles go back to the bank), any bid they still owed counts as a pass, and the game continues.
 
 
 ---
@@ -73,7 +75,8 @@ src/main/java/com/monopoly/
 ├─ interfaces/                  IPlayer, ICard, ITileAction, IAction, IBuyStrategy, ITurnHandler, IGameObserver
 ├─ room/                        GameRoom, RoomService (lobby, bots, broadcasting)
 └─ web/                         REST controller, WebSocket config, DTOs, error handling, SPA routing
-src/test/java/com/monopoly/     JUnit tests (engine, tiles, bank, player, auctions, trades, REST API, 40 bot-only games)
+src/test/java/com/monopoly/     JUnit tests (engine, tiles, bank, player, auctions, trades, leaving, idle timer,
+                                REST API, 40 bot-only games)
 frontend/                       React app (Vite)
 └─ public/img/                  All board/token/dice images
 ```
@@ -150,7 +153,7 @@ Notes:
 - On the **free plan** the service sleeps after ~15 min without traffic, so the first visit afterwards takes ~30-60 s.
 - Rooms live **in memory**: a redeploy or restart ends running games. Idle rooms are removed after 2 hours.
 - Keep **one instance** (rooms are not shared between instances).
-- Optional settings (Render → Environment): `MONOPOLY_BOT_DELAY_MS` (default 850), `MONOPOLY_AUCTION_SECONDS` (20), `MONOPOLY_ROOM_TTL_MINUTES` (120), `MONOPOLY_MAX_ROOMS` (200).
+- Optional settings (Render → Environment): `MONOPOLY_BOT_DELAY_MS` (default 850), `MONOPOLY_AUCTION_SECONDS` (20), `MONOPOLY_TURN_SECONDS` (90), `MONOPOLY_AWAY_TURN_SECONDS` (15), `MONOPOLY_ROOM_TTL_MINUTES` (120), `MONOPOLY_MAX_ROOMS` (200).
 
 ---
 
@@ -165,7 +168,7 @@ All responses are JSON. Actions need the header `X-Player-Secret` (returned when
 | POST | `/api/rooms/{id}/join` | `{playerName, tokenIndex}` | → `{roomId, playerId, secret, room}` |
 | POST | `/api/rooms/{id}/leave` | | Host leaving closes the room |
 | POST | `/api/rooms/{id}/start` | | Host only; empty seats become bots |
-| POST | `/api/rooms/{id}/actions` | `{type, tileIndex?, targetPlayerId?, forward?, trapType?, amount?, trade?}` | `type`: `ROLL, BUY, DECLINE_BUY, CHOOSE_TILE, CHOOSE_PLAYER, PAY_BAIL, USE_JAIL_CARD, USE_SWAP_CARD, BUILD_HOUSE, SELL_HOUSE, MORTGAGE, REDEEM, PLACE_TRAP, BID, PROPOSE_TRADE, ACCEPT_TRADE, REJECT_TRADE, CANCEL_TRADE, END_TURN, DECLARE_BANKRUPTCY`. `BID` uses `amount` and may be sent off-turn; `PROPOSE_TRADE` uses `trade: {toPlayerId, giveTiles, giveCash, getTiles, getCash}`; `ACCEPT_/REJECT_TRADE` are sent by the receiver. |
+| POST | `/api/rooms/{id}/actions` | `{type, tileIndex?, targetPlayerId?, forward?, trapType?, amount?, trade?}` | `type`: `ROLL, BUY, DECLINE_BUY, CHOOSE_TILE, CHOOSE_PLAYER, PAY_BAIL, USE_JAIL_CARD, USE_SWAP_CARD, BUILD_HOUSE, SELL_HOUSE, MORTGAGE, REDEEM, PLACE_TRAP, BID, PROPOSE_TRADE, ACCEPT_TRADE, REJECT_TRADE, CANCEL_TRADE, END_TURN, DECLARE_BANKRUPTCY, RESIGN`. `BID` uses `amount` and may be sent off-turn; `PROPOSE_TRADE` uses `trade: {toPlayerId, giveTiles, giveCash, getTiles, getCash}`; `ACCEPT_/REJECT_TRADE` are sent by the receiver; `RESIGN` (leave the game) works any time. |
 | GET | `/health` | | `{status: "ok"}` |
 | WS | `/ws` (STOMP) | subscribe `/topic/rooms/{id}` | Full room snapshot after every change |
 

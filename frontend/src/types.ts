@@ -3,7 +3,7 @@
 export type Difficulty = 'EASY' | 'HARD';
 export type BotMode = 'AGGRESSIVE' | 'CONSERVATIVE' | 'NONE';
 export type RoomStatus = 'WAITING' | 'PLAYING' | 'FINISHED';
-export type Phase = 'WAITING_ROLL' | 'AWAITING_DECISION' | 'POST_ROLL' | 'GAME_OVER';
+export type Phase = 'WAITING_ROLL' | 'AWAITING_DECISION' | 'AUCTION' | 'POST_ROLL' | 'GAME_OVER';
 export type TrapType = 'ICE' | 'SPRING' | 'SWAP';
 export type TileType =
   | 'GO' | 'PROPERTY' | 'RAILROAD' | 'UTILITY' | 'TAX' | 'CHANCE'
@@ -13,7 +13,8 @@ export type ActionType =
   | 'ROLL' | 'BUY' | 'DECLINE_BUY' | 'CHOOSE_TILE' | 'CHOOSE_PLAYER'
   | 'PAY_BAIL' | 'USE_JAIL_CARD' | 'USE_SWAP_CARD'
   | 'BUILD_HOUSE' | 'SELL_HOUSE' | 'MORTGAGE' | 'REDEEM' | 'PLACE_TRAP'
-  | 'END_TURN' | 'DECLARE_BANKRUPTCY';
+  | 'BID' | 'PROPOSE_TRADE' | 'ACCEPT_TRADE' | 'REJECT_TRADE' | 'CANCEL_TRADE'
+  | 'END_TURN' | 'DECLARE_BANKRUPTCY' | 'RESIGN';
 
 export interface ActionRequest {
   type: ActionType;
@@ -21,6 +22,34 @@ export interface ActionRequest {
   targetPlayerId?: string;
   forward?: boolean;
   trapType?: TrapType;
+  amount?: number;
+  trade?: TradeRequest;
+}
+
+export interface TradeRequest {
+  toPlayerId: string;
+  giveTiles: number[];
+  giveCash: number;
+  getTiles: number[];
+  getCash: number;
+}
+
+export interface AuctionView {
+  id: number;
+  tileIndex: number;
+  participantIds: string[];
+  biddersDone: string[];
+  msLeft: number;
+}
+
+export interface TradeView {
+  id: number;
+  fromId: string;
+  toId: string;
+  giveTiles: number[];
+  giveCash: number;
+  getTiles: number[];
+  getCash: number;
 }
 
 export interface SeatView {
@@ -102,6 +131,11 @@ export interface GameView {
   turnNumber: number;
   winnerId: string | null;
   pending: PendingView | null;
+  auction: AuctionView | null;
+  trade: TradeView | null;
+  /** Time before the server plays the current human's turn; null for bots / auctions. */
+  turnMsLeft: number | null;
+  awayPlayerIds: string[];
   players: PlayerView[];
   tiles: TileView[];
   log: EventView[];

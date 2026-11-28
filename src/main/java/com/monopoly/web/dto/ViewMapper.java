@@ -88,7 +88,14 @@ public final class ViewMapper {
         Player winner = game.getWinner();
         return new GameView(game.getPhase().name(), game.getCurrentPlayer().getId(), game.canRollAgain(),
                 game.getLastRoll(), game.getTurnNumber(), winner == null ? null : winner.getId(),
-                pending, auction, trade, playerViews, tiles, log, rules);
+                pending, auction, trade, turnMsLeft(room), List.copyOf(room.getAwayPlayerIds()),
+                playerViews, tiles, log, rules);
+    }
+
+    /** Time left for the current human player before the server plays their turn (null when not timed). */
+    private static Long turnMsLeft(GameRoom room) {
+        if (room.getTurnDeadline() == null) return null;
+        return Math.max(0, Duration.between(Instant.now(), room.getTurnDeadline()).toMillis());
     }
 
     private static GameView.TileView toView(Tile tile, GameContext ctx) {

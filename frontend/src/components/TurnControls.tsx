@@ -1,6 +1,7 @@
 import { useState, type CSSProperties } from 'react';
 import DiceView from './DiceView';
 import AuctionPanel from './AuctionPanel';
+import TurnTimer from './TurnTimer';
 import { PLAYER_COLORS, TOKEN_IMAGES, money } from '../boardMeta';
 import type { ActionRequest, GameView, PlayerView } from '../types';
 
@@ -40,6 +41,7 @@ export default function TurnControls({ game, me, busy, act, canTrade, onTrade }:
             Turn {game.turnNumber} / {game.rules.maxTurns}
           </small>
         </div>
+        {game.turnMsLeft !== null && game.phase !== 'AUCTION' && <TurnTimer msLeft={game.turnMsLeft} mine={myTurn} />}
       </div>
 
       <DiceView roll={game.lastRoll} rollKey={game.log.length ? game.log[game.log.length - 1].seq : 0} />

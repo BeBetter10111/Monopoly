@@ -23,7 +23,12 @@ export default function PlayerList({ game, myId }: { game: GameView; myId: strin
                   {p.bot && <span className="tag">bot</span>}
                 </div>
                 <div className="player-badges">
-                  {p.bankrupt && <span className="badge danger">Bankrupt</span>}
+                  {p.bankrupt && <span className="badge danger">Out</span>}
+                  {!p.bankrupt && game.awayPlayerIds.includes(p.id) && (
+                    <span className="badge away" title="Missed their turns - the server plays for them">
+                      Away
+                    </span>
+                  )}
                   {p.inJail && <span className="badge">In jail{p.jailTurns > 0 ? ` (${p.jailTurns})` : ''}</span>}
                   {p.frozenTurns > 0 && <span className="badge ice">Frozen {p.frozenTurns}</span>}
                   {p.balance < 0 && !p.bankrupt && <span className="badge danger">Debt: {p.debtTurnsRemaining} turn(s)</span>}

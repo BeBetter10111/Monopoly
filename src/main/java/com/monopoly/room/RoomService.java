@@ -11,6 +11,8 @@ import com.monopoly.controller.GameRuleException;
 import com.monopoly.model.player.AIPlayer;
 import com.monopoly.model.player.HumanPlayer;
 import com.monopoly.model.player.Player;
+import com.monopoly.controller.TurnPhase;
+import com.monopoly.observer.GameEventType;
 import com.monopoly.observer.UIObserver;
 import com.monopoly.web.dto.CreateRoomRequest;
 import com.monopoly.web.dto.JoinResponse;
@@ -62,17 +64,23 @@ public class RoomService {
 
     private final long botDelayMs;
     private final long auctionSeconds;
+    private final long turnSeconds;
+    private final long awayTurnSeconds;
     private final long roomTtlMinutes;
     private final int maxRooms;
 
     public RoomService(SimpMessagingTemplate messaging,
                        @Value("${monopoly.bot-delay-ms:850}") long botDelayMs,
                        @Value("${monopoly.auction-seconds:20}") long auctionSeconds,
+                       @Value("${monopoly.turn-seconds:90}") long turnSeconds,
+                       @Value("${monopoly.away-turn-seconds:15}") long awayTurnSeconds,
                        @Value("${monopoly.room-ttl-minutes:120}") long roomTtlMinutes,
                        @Value("${monopoly.max-rooms:200}") int maxRooms) {
         this.messaging = messaging;
         this.botDelayMs = botDelayMs;
         this.auctionSeconds = auctionSeconds;
+        this.turnSeconds = turnSeconds;
+        this.awayTurnSeconds = awayTurnSeconds;
         this.roomTtlMinutes = roomTtlMinutes;
         this.maxRooms = maxRooms;
     }
@@ -158,6 +166,7 @@ public class RoomService {
             room.setStatus(RoomStatus.PLAYING);
             game.start();
             room.touch();
+            startTurnTimer(room, game);
             view = ViewMapper.toView(room);
         }
         broadcast(room.getId(), view);
@@ -175,6 +184,7 @@ public class RoomService {
             GameController game = room.getGame();
             if (game == null) throw new GameRuleException("The game has not started yet.");
             game.handle(seat.playerId(), command);
+            room.markActive(seat.playerId());
             afterChange(room);
             view = ViewMapper.toView(room);
         }
@@ -195,6 +205,58 @@ public class RoomService {
         if (game != null && game.isGameOver()) room.setStatus(RoomStatus.FINISHED);
         if (game != null) startAuctionTimerIfNeeded(room, game);
         room.touch();
+        if (game != null) startTurnTimer(room, game);
+    }
+
+    // ═════════════════════════ idle players ═════════════════════════
+
+    /**
+     * Restarts the turn clock after every change. If the human whose turn it is does nothing until it runs out,
+     * the server plays the rest of their turn for them (cautiously). Two idle turns in a row mark them "away",
+     * which shortens their clock until they act again.
+     */
+    private void startTurnTimer(GameRoom room, GameController game) {
+        Player current = game.getCurrentPlayer();
+        if (game.isGameOver() || current.isBot() || game.getPhase() == TurnPhase.AUCTION) {
+            room.setTurnTimer(0, null);
+            return;
+        }
+        long seconds = room.isAway(current.getId()) ? awayTurnSeconds : turnSeconds;
+        long token = room.getVersion();
+        room.setTurnTimer(token, Instant.now().plusSeconds(seconds));
+        botExecutor.schedule(() -> autoPlayIdleTurn(room, token), seconds, TimeUnit.SECONDS);
+    }
+
+    private void autoPlayIdleTurn(GameRoom room, long token) {
+        RoomView view = null;
+        try {
+            synchronized (room) {
+                GameController game = room.getGame();
+                if (game == null || game.isGameOver() || room.getTurnTimerToken() != token) return;
+                Player idle = game.getCurrentPlayer();
+                if (idle.isBot()) return;
+
+                boolean nowAway = room.recordIdleTurn(idle.getId());
+                game.getContext().log(GameEventType.INFO, idle, idle.getName() + " ran out of time - the server plays this turn."
+                        + (nowAway ? " " + idle.getName() + " is marked away." : ""));
+                for (int step = 0; step < 40; step++) {
+                    if (game.isGameOver() || game.getPhase() == TurnPhase.AUCTION || game.getCurrentPlayer() != idle) break;
+                    GameCommand command = botBrain.nextCommand(game, idle);
+                    boolean ok = tryHandle(game, idle, command)
+                            || tryHandle(game, idle, GameCommand.of(ActionType.DECLINE_BUY))
+                            || tryHandle(game, idle, GameCommand.of(ActionType.END_TURN))
+                            || tryHandle(game, idle, GameCommand.of(ActionType.ROLL));
+                    if (!ok) break;
+                }
+                afterChange(room);
+                view = ViewMapper.toView(room);
+            }
+            broadcast(room.getId(), view);
+        } catch (RuntimeException e) {
+            log.error("Auto-play failed in room {}", room.getId(), e);
+        } finally {
+            scheduleBotIfNeeded(room);
+        }
     }
 
     /** Players who do not bid in time are treated as passing, so one absent player cannot block the table. */

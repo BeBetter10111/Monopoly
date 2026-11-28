@@ -31,6 +31,10 @@ export default function HomePage() {
             <li>Roll the dice, move, and buy the tiles you land on. Doubles let you roll again; three doubles send you to jail.</li>
             <li>Own a whole colour group to double its rent and build houses, then a hotel.</li>
             <li>
+              <strong>Auctions</strong>: a tile nobody buys is auctioned; everyone places one secret bid.{' '}
+              <strong>Trades</strong>: swap tiles and cash with other players on your turn.
+            </li>
+            <li>
               <strong>Traps</strong>: hide one on a tile you own. Ice freezes, Spring pushes back, Swap trades places.
             </li>
             <li>

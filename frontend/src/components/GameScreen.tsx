@@ -93,6 +93,7 @@ export default function GameScreen({ room, game, session, onUpdate }: Props) {
 
       <aside className="sidebar">
         {!me && <p className="panel spectator">You are watching this game.</p>}
+        {me?.bankrupt && game.phase !== 'GAME_OVER' && <p className="panel spectator">You are out of the game - watching.</p>}
         <TradeBanner game={game} me={me} busy={busy} act={act} />
         {tile && (
           <TileDetails
@@ -107,6 +108,20 @@ export default function GameScreen({ room, game, session, onUpdate }: Props) {
         )}
         <PlayerList game={game} myId={me?.id ?? null} />
         <LogPanel game={game} />
+        {me && !me.bankrupt && game.phase !== 'GAME_OVER' && (
+          <button
+            className="btn btn-ghost btn-sm leave-btn"
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              if (window.confirm('Leave this game? Your tiles go back to the bank and you cannot come back.')) {
+                act({ type: 'RESIGN' });
+              }
+            }}
+          >
+            Leave game
+          </button>
+        )}
       </aside>
 
       {toast && (
