@@ -17,3 +17,16 @@ services:
         - .dockerignore
     # Games are kept in memory: keep exactly one instance.
     numInstances: 1
+    # Accounts are stored in the PostgreSQL database below (the app converts DATABASE_URL itself).
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: monopoly-db
+          property: connectionString
+
+databases:
+  # Free plan: 1 GB; Render deletes free databases after 30 days unless upgraded.
+  - name: monopoly-db
+    plan: free
+    databaseName: monopoly
+    user: monopoly

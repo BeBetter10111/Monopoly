@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import Header from '../components/Header';
+import { useAuth } from '../auth';
 import TokenPicker from '../components/TokenPicker';
 import { api, ApiError } from '../api';
 import { loadLastName, loadSession, saveLastName, saveSession } from '../session';
@@ -10,7 +11,12 @@ export default function JoinRoomPage() {
   const params = useParams();
   const navigate = useNavigate();
   const [code, setCode] = useState((params.code ?? '').toUpperCase());
+  const { user } = useAuth();
   const [playerName, setPlayerName] = useState(loadLastName());
+  // Logged-in players play under their account name (they can still change it for this game).
+  useEffect(() => {
+    if (user && !playerName) setPlayerName(user.displayName);
+  }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
   const [tokenIndex, setTokenIndex] = useState(0);
   const [room, setRoom] = useState<RoomView | null>(null);
   const [error, setError] = useState<string | null>(null);

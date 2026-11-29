@@ -36,7 +36,7 @@ public final class ViewMapper {
     public static RoomView toView(GameRoom room) {
         List<RoomView.SeatView> seats = room.getSeats().stream()
                 .map(s -> new RoomView.SeatView(s.playerId(), s.name(), s.tokenIndex(), s.bot(),
-                        s.playerId().equals(room.getHostPlayerId())))
+                        s.playerId().equals(room.getHostPlayerId()), s.userId() != null))
                 .toList();
         GameConfig cfg = GameConfig.forDifficulty(room.getDifficulty());
         GameView game = room.getGame() == null ? null : toView(room, room.getGame());

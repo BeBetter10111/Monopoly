@@ -40,8 +40,14 @@ ENV JAVA_OPTS="-XX:MaxRAMPercentage=75 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 
 
 # Training run: start the app once (it stops right after startup) and save the loaded classes.
 # If this ever fails, the app still works - it just starts slower.
-RUN java $JAVA_OPTS -XX:ArchiveClassesAtExit=app.jsa -Dspring.context.exit=onRefresh -jar app.jar > /tmp/cds.log 2>&1 \
+# (It uses a throwaway in-memory database so nothing is written into the image.)
+RUN java $JAVA_OPTS -XX:ArchiveClassesAtExit=app.jsa -Dspring.context.exit=onRefresh \
+        -Dspring.datasource.url=jdbc:h2:mem:cds -jar app.jar > /tmp/cds.log 2>&1 \
  || echo "CDS training failed - continuing without it"; rm -f /tmp/cds.log
+
+# Accounts database (H2 file) when no DATABASE_URL is set; mount a volume here to keep it.
+RUN mkdir -p /app/data && chown app:app /app/data
+VOLUME /app/data
 
 USER app
 ENV PORT=8080

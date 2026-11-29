@@ -1,5 +1,7 @@
 package com.monopoly.room;
 
+import com.monopoly.account.AuthService;
+import com.monopoly.account.UserAccount;
 import com.monopoly.controller.ActionType;
 import com.monopoly.controller.Auction;
 import com.monopoly.controller.BotTurnHandler;
@@ -56,6 +58,7 @@ public class RoomService {
     private final Map<String, GameRoom> rooms = new ConcurrentHashMap<>();
     private final SecureRandom random = new SecureRandom();
     private final SimpMessagingTemplate messaging;
+    private final AuthService auth;
     private final BotTurnHandler botBrain = new BotTurnHandler();
     private final ScheduledExecutorService botExecutor = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "bot-runner");
@@ -70,7 +73,7 @@ public class RoomService {
     private final long roomTtlMinutes;
     private final int maxRooms;
 
-    public RoomService(SimpMessagingTemplate messaging,
+    public RoomService(SimpMessagingTemplate messaging, AuthService auth,
                        @Value("${monopoly.bot-delay-ms:850}") long botDelayMs,
                        @Value("${monopoly.auction-seconds:20}") long auctionSeconds,
                        @Value("${monopoly.turn-seconds:90}") long turnSeconds,
@@ -78,6 +81,7 @@ public class RoomService {
                        @Value("${monopoly.room-ttl-minutes:120}") long roomTtlMinutes,
                        @Value("${monopoly.max-rooms:200}") int maxRooms) {
         this.messaging = messaging;
+        this.auth = auth;
         this.botDelayMs = botDelayMs;
         this.auctionSeconds = auctionSeconds;
         this.turnSeconds = turnSeconds;
@@ -89,12 +93,17 @@ public class RoomService {
     // ═════════════════════════ lobby ═════════════════════════
 
     public JoinResponse createRoom(CreateRoomRequest req) {
+        return createRoom(req, null);
+    }
+
+    /** @param user the logged-in account, or null for a guest */
+    public JoinResponse createRoom(CreateRoomRequest req, UserAccount user) {
         if (rooms.size() >= maxRooms) {
             throw new GameRuleException("The server is full right now. Please try again later.");
         }
         String id = newRoomCode();
         GameRoom room = new GameRoom(id, req.roomName().trim(), req.difficulty(), req.humanPlayers(), req.botMode());
-        RoomSeat seat = newHumanSeat(req.playerName(), req.tokenIndex());
+        RoomSeat seat = newHumanSeat(req.playerName(), req.tokenIndex(), user);
         room.addSeat(seat);
         room.touch();
         rooms.put(id, room);
@@ -103,20 +112,42 @@ public class RoomService {
     }
 
     public JoinResponse joinRoom(String roomId, JoinRoomRequest req) {
+        return joinRoom(roomId, req, null);
+    }
+
+    /**
+     * Takes a seat. A logged-in player who already has a seat in this room gets it back
+     * (also after the game started), so they can continue on another device.
+     */
+    public JoinResponse joinRoom(String roomId, JoinRoomRequest req, UserAccount user) {
         GameRoom room = getRoom(roomId);
         RoomSeat seat;
         RoomView view;
         synchronized (room) {
+            Optional<RoomSeat> mine = room.findByUser(user == null ? null : user.getId());
+            if (mine.isPresent()) {
+                return new JoinResponse(room.getId(), mine.get().playerId(), mine.get().secret(), ViewMapper.toView(room));
+            }
             if (room.getStatus() != RoomStatus.WAITING) throw new GameRuleException("This game has already started.");
             if (room.isFull()) throw new GameRuleException("This room is full.");
             if (room.isTokenTaken(req.tokenIndex())) throw new GameRuleException("That token is taken - pick another one.");
-            seat = newHumanSeat(req.playerName(), req.tokenIndex());
+            seat = newHumanSeat(req.playerName(), req.tokenIndex(), user);
             room.addSeat(seat);
             room.touch();
             view = ViewMapper.toView(room);
         }
         broadcast(room.getId(), view);
         return new JoinResponse(room.getId(), seat.playerId(), seat.secret(), view);
+    }
+
+    /** A logged-in player gets back the seat they already have in this room (any status). */
+    public JoinResponse rejoin(String roomId, UserAccount user) {
+        GameRoom room = getRoom(roomId);
+        synchronized (room) {
+            RoomSeat seat = room.findByUser(user.getId())
+                    .orElseThrow(() -> new ForbiddenActionException("You have no seat in this room."));
+            return new JoinResponse(room.getId(), seat.playerId(), seat.secret(), ViewMapper.toView(room));
+        }
     }
 
     public void leaveRoom(String roomId, String secret) {
@@ -150,7 +181,7 @@ public class RoomService {
                 throw new GameRuleException("You need at least 2 players. Wait for a friend or enable bots.");
             }
             for (int i = 0; i < bots; i++) {
-                room.addSeat(new RoomSeat(newId(), "", BOT_NAMES[i % BOT_NAMES.length], freeToken(room), true));
+                room.addSeat(new RoomSeat(newId(), "", BOT_NAMES[i % BOT_NAMES.length], freeToken(room), true, null));
             }
 
             GameConfig config = GameConfig.forDifficulty(room.getDifficulty());
@@ -228,7 +259,10 @@ public class RoomService {
 
     private void afterChange(GameRoom room) {
         GameController game = room.getGame();
-        if (game != null && game.isGameOver()) room.setStatus(RoomStatus.FINISHED);
+        if (game != null && game.isGameOver()) {
+            room.setStatus(RoomStatus.FINISHED);
+            recordStatsIfFinished(room, game);
+        }
         if (game != null) startAuctionTimerIfNeeded(room, game);
         room.touch();
         if (game != null) startTurnTimer(room, game);
@@ -401,8 +435,24 @@ public class RoomService {
                 .orElseThrow(() -> new ForbiddenActionException("You are not a player in this room."));
     }
 
-    private RoomSeat newHumanSeat(String name, int tokenIndex) {
-        return new RoomSeat(newId(), UUID.randomUUID().toString(), name.trim(), tokenIndex, false);
+    private RoomSeat newHumanSeat(String name, int tokenIndex, UserAccount user) {
+        return new RoomSeat(newId(), UUID.randomUUID().toString(), name.trim(), tokenIndex, false,
+                user == null ? null : user.getId());
+    }
+
+    /** Adds the finished game to the statistics of every registered player at the table (once). */
+    private void recordStatsIfFinished(GameRoom room, GameController game) {
+        if (!game.isGameOver() || !room.markStatsRecorded()) return;
+        List<Long> userIds = room.getSeats().stream().map(RoomSeat::userId).filter(java.util.Objects::nonNull).toList();
+        if (userIds.isEmpty()) return;
+        Player winner = game.getWinner();
+        Long winnerUser = winner == null ? null : room.getSeats().stream()
+                .filter(s -> s.playerId().equals(winner.getId())).map(RoomSeat::userId).findFirst().orElse(null);
+        try {
+            auth.recordGame(userIds, winnerUser);
+        } catch (RuntimeException e) {
+            log.warn("Could not save game statistics for room {}", room.getId(), e);
+        }
     }
 
     private int freeToken(GameRoom room) {

@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 @Controller
 public class SpaController {
 
-    @GetMapping({"/create", "/join", "/join/{code}", "/room/{code}"})
+    @GetMapping({"/create", "/join", "/join/{code}", "/room/{code}", "/login", "/signup"})
     public String forwardToApp() {
         return "forward:/index.html";
     }

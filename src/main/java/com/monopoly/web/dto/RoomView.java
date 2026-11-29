@@ -10,6 +10,7 @@ public record RoomView(String id, String name, String difficulty, String status,
     }
 
 
-    public record SeatView(String playerId, String name, int tokenIndex, boolean bot, boolean host) {
+    /** @param registered the seat belongs to a logged-in account */
+    public record SeatView(String playerId, String name, int tokenIndex, boolean bot, boolean host, boolean registered) {
     }
 }

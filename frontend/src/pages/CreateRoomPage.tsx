@@ -1,6 +1,7 @@
-import { FormEvent, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { FormEvent, useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import Header from '../components/Header';
+import { useAuth } from '../auth';
 import TokenPicker from '../components/TokenPicker';
 import { api, ApiError } from '../api';
 import { loadLastName, saveLastName, saveSession } from '../session';
@@ -23,7 +24,12 @@ export default function CreateRoomPage() {
   const [difficulty, setDifficulty] = useState<Difficulty>('EASY');
   const [humanPlayers, setHumanPlayers] = useState(2);
   const [botMode, setBotMode] = useState<BotMode>('AGGRESSIVE');
+  const { user } = useAuth();
   const [playerName, setPlayerName] = useState(loadLastName());
+  // Logged-in players play under their account name (they can still change it for this game).
+  useEffect(() => {
+    if (user && !playerName) setPlayerName(user.displayName);
+  }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
   const [tokenIndex, setTokenIndex] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -135,6 +141,12 @@ export default function CreateRoomPage() {
             <span>Your token</span>
             <TokenPicker value={tokenIndex} onChange={setTokenIndex} />
           </div>
+
+          {!user && (
+            <p className="hint">
+              Playing as a guest. <Link to="/login?next=/create">Log in</Link> to save your wins and continue on any device.
+            </p>
+          )}
 
           {error && <p className="form-error" role="alert">{error}</p>}
 
