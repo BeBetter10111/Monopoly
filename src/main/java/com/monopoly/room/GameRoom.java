@@ -41,6 +41,7 @@ public class GameRoom {
     private Instant lastActivity = Instant.now();
     private long version;
     private boolean botStepScheduled;
+    private boolean statsRecorded;
     private final Deque<ChatMessage> chat = new ArrayDeque<>();
     private final Map<String, Long> lastChatAt = new HashMap<>();
     private long chatSeq;
@@ -74,6 +75,18 @@ public class GameRoom {
 
     public void removeSeat(String playerId) {
         seats.removeIf(s -> s.playerId().equals(playerId));
+    }
+
+    public Optional<RoomSeat> findByUser(Long userId) {
+        if (userId == null) return Optional.empty();
+        return seats.stream().filter(s -> userId.equals(s.userId())).findFirst();
+    }
+
+    /** @return true the first time it is called (statistics are recorded once per game) */
+    public boolean markStatsRecorded() {
+        if (statsRecorded) return false;
+        statsRecorded = true;
+        return true;
     }
 
     public Optional<RoomSeat> findBySecret(String secret) {

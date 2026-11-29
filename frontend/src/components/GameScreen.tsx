@@ -11,6 +11,8 @@ import ChatPanel from './ChatPanel';
 import MyStatus from './MyStatus';
 import EventNotices from './EventNotices';
 import RulesDialog from './RulesDialog';
+import { useGameSounds } from '../useGameSounds';
+import { sfx } from '../audio';
 import { api, ApiError } from '../api';
 import type { Session } from '../session';
 import type { ActionRequest, GameView, RoomView } from '../types';
@@ -46,6 +48,7 @@ export default function GameScreen({ room, game, session, onUpdate }: Props) {
   const [controlsVisible, setControlsVisible] = useState(true);
 
   const me = game.players.find((p) => p.id === session?.playerId) ?? null;
+  useGameSounds(game, me?.id ?? null);
   const myTurn = me !== null && me.id === game.currentPlayerId;
   const airplanePick = myTurn && game.phase === 'AWAITING_DECISION' && game.pending?.type === 'AIRPLANE';
   const canManage =
@@ -77,6 +80,7 @@ export default function GameScreen({ room, game, session, onUpdate }: Props) {
       try {
         onUpdate(await api.act(room.id, session.secret, action));
       } catch (e) {
+        sfx('error');
         setToast(e instanceof ApiError ? e.message : 'Cannot reach the server.');
       } finally {
         setBusy(false);

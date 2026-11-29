@@ -20,6 +20,8 @@ Browser (React)  ── REST: create/join/start/actions ──►  Spring Boot  
 - **Easy / Hard** difficulty.
 - Live updates for everyone at the table (WebSocket). A page refresh reconnects you to your seat.
 - **Chat** in the waiting room and during the game, with quick reactions (👋 👍 😂 😱 🔥 GG).
+- **Accounts (optional):** sign up / log in to keep your games played, wins and win rate, and to get your seat back on another device. Guests can still play without an account.
+- **Music & sound effects:** an original chiptune soundtrack and game sounds (dice, buying, cards, jail, your turn, victory), generated live in the browser. No audio files are used. Switch them on and off in the header (music is off until you turn it on).
 - Spectators can open any room link and watch.
 - Works on desktop and phones.
 
@@ -35,11 +37,15 @@ Browser (React)  ── REST: create/join/start/actions ──►  Spring Boot  
 
 - **Classic:** passing GO pays $200. Doubles roll again, and three doubles send you to jail. A whole colour group doubles the base rent and allows houses and then a hotel. Stations pay $25/50/100/200 rent, utilities pay dice ×4 or ×10, tax tiles cost $100.
 - **Jail:** roll doubles, pay bail, or use a *Get out of jail* card. On the 3rd failed roll the bail is charged automatically.
-- **Traps (custom):** hide one trap at a time on a tile you own.
-  - *Ice*: freezes the victim (1 turn in Easy, 2 in Hard) and multiplies the rent (×2, ×3 in Hard).
+- **Traps (custom):** hide one trap at a time on a tile you own. Other players see that a tile has a trap, not which kind. It fires once, on the next opponent who lands there.
+  - *Ice*: freezes the victim (1 turn in Easy, 2 in Hard), ends their move (no extra roll for doubles) and multiplies the rent (×2, ×3 in Hard).
   - *Spring*: pushes the victim back 2 tiles and doubles the rent.
-  - *Swap*: you and the victim trade places.
-- **Target cards (custom):** Chance cards let you send a player to jail, move them 3 forward or back, freeze them, downgrade one of their buildings, or swap places. In Hard mode the Swap card is kept and can be used from jail to send someone else in your place.
+  - *Swap*: you and the victim trade places. It waits (does not fire) while you or the victim are in jail.
+- **Target cards (custom):** Chance cards let you send a player to jail, move them 3 forward or back, freeze them (they skip their next turn), downgrade one of their buildings, or swap places. In Hard mode the Swap card is kept and can be used from jail to send someone else in your place.
+  - Only sensible targets can be chosen: jailed players cannot be moved, swapped or jailed again, and "downgrade" only targets players with buildings. If nobody can be targeted, the card has no effect.
+  - The picker explains what the card does and shows why a player cannot be chosen.
+- **Notices:** when something happens to you during another player's turn (frozen, jailed, moved, charged, a building downgraded, trade answered), a short pop-up tells you. The "You" panel explains your current state: frozen, in jail, in debt, kept cards, your hidden trap.
+- **How to play:** the game screen has a button that opens the full rules, with the numbers of the current difficulty.
 - **Airplane cards:** fly to any tile.
 - **Auctions:** when a player does not buy the tile they land on, it is auctioned. Every active player places **one secret bid** within 20 seconds (no bid = pass). The highest bid wins; ties go to the player who comes first in turn order. All bids are shown in the log afterwards.
 - **Trading:** on your turn you can offer tiles and/or cash for another player's tiles and/or cash. They accept or reject at any time; the offer expires when your turn ends. Streets can only be traded when their colour group has no buildings. Bots accept when the deal is worth clearly more to them (they value tiles that complete a colour group much higher).
@@ -76,6 +82,7 @@ src/main/java/com/monopoly/
 ├─ observer/                    GameEvent, GameEventType, UIObserver
 ├─ interfaces/                  IPlayer, ICard, ITileAction, IAction, IBuyStrategy, ITurnHandler, IGameObserver
 ├─ room/                        GameRoom, RoomService (lobby, bots, broadcasting)
+├─ account/                     UserAccount, AuthToken, AuthService (BCrypt passwords, login tokens, stats)
 └─ web/                         REST controller, WebSocket config, DTOs, error handling, SPA routing
 src/test/java/com/monopoly/     JUnit tests (engine, tiles, bank, player, auctions, trades, leaving, idle timer,
                                 chat, REST API, 40 bot-only games)
@@ -158,13 +165,21 @@ cd frontend && npm run build
    - Without a blueprint: **New + → Web Service → Docker**, health check path `/health`.
 3. Open the `.onrender.com` URL and create a room.
 
+**Accounts database on Render:** `render.yaml` also creates a free PostgreSQL database (`monopoly-db`) and passes its address to the app as `DATABASE_URL`. If you created the web service by hand:
+
+1. Create a PostgreSQL database in Render (**New + → PostgreSQL**, free plan).
+2. Copy its **Internal Database URL**.
+3. Add it to the web service as the environment variable `DATABASE_URL`.
+
+Without `DATABASE_URL`, accounts are saved in a file inside the container. That works locally and with docker-compose (the `monopoly-data` volume keeps it), but on Render that file is lost on every deploy or restart. Render deletes free databases after 30 days unless you upgrade.
+
 **What to expect on the free plan:**
 
 | Step | Time |
 |---|---|
 | First deploy (build image + start) | about 5-10 min |
 | Later deploys (dependencies cached) | about 3-5 min |
-| App start on the free 0.1 CPU instance | about 30 s |
+| App start on the free 0.1 CPU instance | about 45-50 s (with the accounts database) |
 | Wake-up after ~15 min without visitors | about 30-60 s (Render also needs time to start the machine) |
 
 **If a deploy looks stuck or fails:**
@@ -176,7 +191,7 @@ cd frontend && npm run build
 
 **Notes:**
 
-- The Docker image is tuned for the free plan. It is built with a class data sharing (CDS) archive and a light JIT setting, so the app starts in ~30 s on 0.1 CPU (about 105 s without them) and uses ~85 MB of RAM.
+- The Docker image is tuned for the free plan. It is built with a class data sharing (CDS) archive and a light JIT setting, so the app starts in ~50 s on 0.1 CPU (about 2-3 minutes without them) and uses ~160 MB of RAM.
 - Rooms live **in memory**: a redeploy or restart ends running games. Idle rooms are removed after 2 hours.
 - Keep **one instance** (rooms are not shared between instances).
 - `render.yaml` only redeploys when app files change (`src/main`, `frontend`, `pom.xml`, `Dockerfile`), so README edits do not trigger a deploy. This applies to Blueprint services only.
@@ -186,7 +201,7 @@ cd frontend && npm run build
 
 ## API
 
-All responses are JSON. Actions need the header `X-Player-Secret` (returned when you create/join).
+All responses are JSON. Actions need the header `X-Player-Secret` (returned when you create/join). Account calls use `Authorization: Bearer <token>`; sending it when creating or joining a room links the seat to the account.
 
 | Method | Path | Body | Notes |
 |---|---|---|---|
@@ -197,6 +212,11 @@ All responses are JSON. Actions need the header `X-Player-Secret` (returned when
 | POST | `/api/rooms/{id}/start` | | Host only; empty seats become bots |
 | POST | `/api/rooms/{id}/chat` | `{text}` (max 200 chars) | Seated players only; at most one message per 0.7 s. The last 50 messages are in every room snapshot (`chat`). |
 | POST | `/api/rooms/{id}/actions` | `{type, tileIndex?, targetPlayerId?, forward?, trapType?, amount?, trade?}` | `type`: `ROLL, BUY, DECLINE_BUY, CHOOSE_TILE, CHOOSE_PLAYER, PAY_BAIL, USE_JAIL_CARD, USE_SWAP_CARD, BUILD_HOUSE, SELL_HOUSE, MORTGAGE, REDEEM, PLACE_TRAP, BID, PROPOSE_TRADE, ACCEPT_TRADE, REJECT_TRADE, CANCEL_TRADE, END_TURN, DECLARE_BANKRUPTCY, RESIGN`. `BID` uses `amount` and may be sent off-turn; `PROPOSE_TRADE` uses `trade: {toPlayerId, giveTiles, giveCash, getTiles, getCash}`; `ACCEPT_/REJECT_TRADE` are sent by the receiver; `RESIGN` (leave the game) works any time. |
+| POST | `/api/auth/signup` | `{username, password, displayName?}` | → `{token, user}`. Username: 3-20 letters/numbers/_; password at least 6 characters |
+| POST | `/api/auth/login` | `{username, password}` | → `{token, user}`. 5 wrong passwords lock the account for 1 minute |
+| POST | `/api/auth/logout` | | Ends the session |
+| GET | `/api/auth/me` | | `{id, username, displayName, gamesPlayed, wins}` |
+| POST | `/api/rooms/{id}/rejoin` | | Logged-in player gets back their own seat (other device) |
 | GET | `/health` | | `{status: "ok"}` |
 | WS | `/ws` (STOMP) | subscribe `/topic/rooms/{id}` | Full room snapshot after every change |
 

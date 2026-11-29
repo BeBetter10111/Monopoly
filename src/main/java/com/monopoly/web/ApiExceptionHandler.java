@@ -1,5 +1,6 @@
 package com.monopoly.web;
 
+import com.monopoly.account.UnauthorizedException;
 import com.monopoly.controller.GameRuleException;
 import com.monopoly.room.ForbiddenActionException;
 import com.monopoly.room.RoomNotFoundException;
@@ -22,6 +23,12 @@ public class ApiExceptionHandler {
     @ExceptionHandler(GameRuleException.class)
     @ResponseStatus(HttpStatus.CONFLICT)
     public ErrorResponse rule(GameRuleException e) {
+        return new ErrorResponse(e.getMessage());
+    }
+
+    @ExceptionHandler(UnauthorizedException.class)
+    @ResponseStatus(HttpStatus.UNAUTHORIZED)
+    public ErrorResponse unauthorized(UnauthorizedException e) {
         return new ErrorResponse(e.getMessage());
     }
 

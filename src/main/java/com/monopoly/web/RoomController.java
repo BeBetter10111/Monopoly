@@ -1,5 +1,7 @@
 package com.monopoly.web;
 
+import com.monopoly.account.AuthService;
+import com.monopoly.account.UserAccount;
 import com.monopoly.room.RoomService;
 import com.monopoly.web.dto.ActionRequest;
 import com.monopoly.web.dto.ChatRequest;
@@ -8,6 +10,7 @@ import com.monopoly.web.dto.JoinResponse;
 import com.monopoly.web.dto.JoinRoomRequest;
 import com.monopoly.web.dto.RoomView;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -29,15 +32,23 @@ public class RoomController {
     static final String SECRET_HEADER = "X-Player-Secret";
 
     private final RoomService rooms;
+    private final AuthService auth;
 
-    public RoomController(RoomService rooms) {
+    public RoomController(RoomService rooms, AuthService auth) {
         this.rooms = rooms;
+        this.auth = auth;
+    }
+
+    /** Logged-in players are linked to their seat (statistics, rejoin from another device); guests are welcome too. */
+    private UserAccount optionalUser(String authorization) {
+        return auth.findUser(AuthService.tokenFromHeader(authorization)).orElse(null);
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public JoinResponse create(@Valid @RequestBody CreateRoomRequest request) {
-        return rooms.createRoom(request);
+    public JoinResponse create(@Valid @RequestBody CreateRoomRequest request,
+                               @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+        return rooms.createRoom(request, optionalUser(authorization));
     }
 
     @GetMapping("/{roomId}")
@@ -46,8 +57,15 @@ public class RoomController {
     }
 
     @PostMapping("/{roomId}/join")
-    public JoinResponse join(@PathVariable String roomId, @Valid @RequestBody JoinRoomRequest request) {
-        return rooms.joinRoom(roomId, request);
+    public JoinResponse join(@PathVariable String roomId, @Valid @RequestBody JoinRoomRequest request,
+                             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+        return rooms.joinRoom(roomId, request, optionalUser(authorization));
+    }
+
+    @PostMapping("/{roomId}/rejoin")
+    public JoinResponse rejoin(@PathVariable String roomId,
+                               @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+        return rooms.rejoin(roomId, auth.requireUser(AuthService.tokenFromHeader(authorization)));
     }
 
     @PostMapping("/{roomId}/leave")

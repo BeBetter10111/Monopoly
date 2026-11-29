@@ -19,3 +19,5 @@ src/main/resources/static/
 
 # Local docker compose settings
 .env
+# Local accounts database (H2 file)
+data/

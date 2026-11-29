@@ -1,4 +1,5 @@
-import type { ActionRequest, BotMode, Difficulty, JoinResponse, RoomView } from './types';
+import type { ActionRequest, AuthResponse, BotMode, Difficulty, JoinResponse, RoomView, UserView } from './types';
+import { getAuthToken } from './authStore';
 
 export class ApiError extends Error {
   constructor(message: string, readonly status: number) {
@@ -9,6 +10,8 @@ export class ApiError extends Error {
 async function request<T>(path: string, init: RequestInit = {}, secret?: string): Promise<T> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (secret) headers['X-Player-Secret'] = secret;
+  const token = getAuthToken();
+  if (token) headers['Authorization'] = `Bearer ${token}`;
   const res = await fetch(path, { ...init, headers: { ...headers, ...(init.headers as Record<string, string>) } });
   if (!res.ok) {
     let message = `Request failed (${res.status})`;
@@ -34,6 +37,18 @@ export interface CreateRoomInput {
 }
 
 export const api = {
+  signUp: (username: string, password: string, displayName: string) =>
+    request<AuthResponse>('/api/auth/signup', { method: 'POST', body: JSON.stringify({ username, password, displayName }) }),
+
+  logIn: (username: string, password: string) =>
+    request<AuthResponse>('/api/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) }),
+
+  logOut: () => request<void>('/api/auth/logout', { method: 'POST' }),
+
+  me: () => request<UserView>('/api/auth/me'),
+
+  rejoin: (roomId: string) => request<JoinResponse>(`/api/rooms/${encodeURIComponent(roomId)}/rejoin`, { method: 'POST' }),
+
   createRoom: (input: CreateRoomInput) =>
     request<JoinResponse>('/api/rooms', { method: 'POST', body: JSON.stringify(input) }),
 

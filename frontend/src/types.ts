@@ -58,6 +58,8 @@ export interface SeatView {
   tokenIndex: number;
   bot: boolean;
   host: boolean;
+  /** seat belongs to a logged-in account */
+  registered: boolean;
 }
 
 export interface PlayerView {
@@ -166,6 +168,19 @@ export interface ChatMessageView {
   text: string;
   /** server time, epoch milliseconds */
   at: number;
+}
+
+export interface UserView {
+  id: number;
+  username: string;
+  displayName: string;
+  gamesPlayed: number;
+  wins: number;
+}
+
+export interface AuthResponse {
+  token: string;
+  user: UserView;
 }
 
 export interface JoinResponse {
